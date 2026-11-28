@@ -263,6 +263,26 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         def favicon() -> FileResponse:
             return FileResponse(STATIC_DIR / "favicon.svg")
 
+        @app.get("/manifest.webmanifest", include_in_schema=False)
+        def manifest() -> FileResponse:
+            return FileResponse(
+                STATIC_DIR / "manifest.webmanifest",
+                media_type="application/manifest+json",
+            )
+
+        @app.get("/sw.js", include_in_schema=False)
+        def service_worker() -> FileResponse:
+            # Root scope so the worker can control the app at /, and no-cache so
+            # a restarted server is not shadowed by a stale worker script.
+            return FileResponse(
+                STATIC_DIR / "sw.js",
+                media_type="text/javascript",
+                headers={
+                    "Service-Worker-Allowed": "/",
+                    "Cache-Control": "no-cache",
+                },
+            )
+
     return app
 
 

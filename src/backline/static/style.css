@@ -104,6 +104,15 @@ svg { display: block; }
 .badge.ghost-link::before { display: none; }
 .badge.ghost-link:hover { color: var(--text); border-color: var(--muted-2); }
 
+.badge.install {
+  cursor: pointer;
+  color: var(--accent);
+  border-color: rgba(139, 143, 255, 0.35);
+  background: rgba(139, 143, 255, 0.1);
+}
+.badge.install::before { display: none; }
+.badge.install:hover { color: var(--text); border-color: var(--accent); }
+
 /* ---------- layout ---------- */
 .layout {
   flex: 1 1 auto;
@@ -669,6 +678,14 @@ button.primary:active { transform: scale(0.98); }
 .toast.bad { border-color: rgba(255, 107, 122, 0.45); }
 
 /* ---------- responsive ---------- */
+@media (max-width: 640px) {
+  .topbar { padding: 12px 14px; gap: 10px; }
+  .brand p { display: none; }
+  .topbar-right { gap: 6px; }
+  .badge { font-size: 10.5px; padding: 3px 8px; }
+  .badge.ghost-link { display: none; }
+}
+
 @media (max-width: 900px) {
   body { overflow: auto; }
   .layout { grid-template-columns: 1fr; }

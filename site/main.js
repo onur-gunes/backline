@@ -2,6 +2,15 @@
 
 document.documentElement.classList.add("js");
 
+/* Service worker: makes the site installable and available offline. */
+if ("serviceWorker" in navigator) {
+  window.addEventListener("load", () => {
+    navigator.serviceWorker.register("sw.js").catch((err) => {
+      console.warn("Service worker registration failed", err);
+    });
+  });
+}
+
 /* Copy-to-clipboard buttons */
 document.querySelectorAll("[data-copy]").forEach((button) => {
   button.addEventListener("click", async () => {

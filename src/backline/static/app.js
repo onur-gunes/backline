@@ -16,6 +16,7 @@ const $$ = (sel, root = document) => Array.from(root.querySelectorAll(sel));
 
 const el = {
   deviceBadge: $("#device-badge"),
+  installApp: $("#install-app"),
   modelSelect: $("#model-select"),
   modelDesc: $("#model-desc"),
   dropzone: $("#dropzone"),
@@ -986,11 +987,72 @@ function bindEvents() {
 }
 
 /* ------------------------------------------------------------------ */
+/* PWA                                                                 */
+/* ------------------------------------------------------------------ */
+
+let installPrompt = null;
+
+function setupPwa() {
+  if ("serviceWorker" in navigator) {
+    window.addEventListener("load", () => {
+      navigator.serviceWorker.register("/sw.js").catch((err) => {
+        console.warn("Service worker registration failed", err);
+      });
+    });
+  }
+
+  const standalone =
+    window.matchMedia("(display-mode: standalone)").matches || window.navigator.standalone === true;
+
+  if (el.installApp) {
+    if (standalone) el.installApp.classList.add("hidden");
+
+    window.addEventListener("beforeinstallprompt", (event) => {
+      event.preventDefault();
+      installPrompt = event;
+      el.installApp.classList.remove("hidden");
+    });
+
+    el.installApp.addEventListener("click", async () => {
+      if (!installPrompt) return;
+      installPrompt.prompt();
+      try {
+        await installPrompt.userChoice;
+      } finally {
+        installPrompt = null;
+        el.installApp.classList.add("hidden");
+      }
+    });
+  }
+
+  window.addEventListener("appinstalled", () => {
+    installPrompt = null;
+    if (el.installApp) el.installApp.classList.add("hidden");
+    toast("Backline installed");
+  });
+
+  // Browsers only allow installation from a secure origin. Point this out
+  // once per session instead of leaving the Install button mysteriously absent.
+  if (!window.isSecureContext) {
+    const hintKey = "backline-insecure-hint";
+    try {
+      if (!sessionStorage.getItem(hintKey)) {
+        sessionStorage.setItem(hintKey, "1");
+        setTimeout(() => toast("To install Backline, open this page over HTTPS"), 1200);
+      }
+    } catch {
+      /* storage can be unavailable; the hint is optional */
+    }
+  }
+}
+
+/* ------------------------------------------------------------------ */
 /* Boot                                                                */
 /* ------------------------------------------------------------------ */
 
 async function boot() {
   bindEvents();
+  setupPwa();
   el.masterVolume.value = String(Math.round(state.master * 100));
 
   try {

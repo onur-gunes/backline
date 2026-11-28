@@ -6,6 +6,12 @@
     <title>Backline — backing tracks from any song</title>
     <meta name="description" content="Split a song into stems, mute what you don't want, export a backing track. Runs locally." />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <meta name="theme-color" content="#0b0c11" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="Backline" />
+    <link rel="apple-touch-icon" href="/static/icons/icon-180.png" />
     <link rel="stylesheet" href="/static/style.css" />
   </head>
   <body>
@@ -23,6 +29,9 @@
         </div>
       </div>
       <div class="topbar-right">
+        <button id="install-app" class="badge install hidden" type="button" title="Install Backline on this device">
+          Install app
+        </button>
         <span id="device-badge" class="badge" title="Processing device">detecting…</span>
         <a class="badge ghost-link" href="https://github.com/adefossez/demucs" target="_blank" rel="noreferrer">Demucs engine</a>
       </div>

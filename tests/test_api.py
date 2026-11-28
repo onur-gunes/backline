@@ -61,3 +61,31 @@ def test_rejects_unknown_model(client):
         data={"model": "nope"},
     )
     assert response.status_code == 400
+
+
+def test_app_shell_is_a_pwa(client):
+    page = client.get("/")
+    assert page.status_code == 200
+    assert 'rel="manifest"' in page.text
+    assert 'id="install-app"' in page.text
+
+    manifest = client.get("/manifest.webmanifest")
+    assert manifest.status_code == 200
+    assert manifest.headers["content-type"].startswith("application/manifest+json")
+    body = manifest.json()
+    assert body["name"] == "Backline"
+    assert body["display"] == "standalone"
+    assert body["start_url"] == "/"
+    assert {icon["sizes"] for icon in body["icons"]} >= {"192x192", "512x512"}
+
+    worker = client.get("/sw.js")
+    assert worker.status_code == 200
+    assert worker.headers["service-worker-allowed"] == "/"
+    assert worker.headers["cache-control"] == "no-cache"
+    assert "javascript" in worker.headers["content-type"]
+    assert "backline-shell" in worker.text
+
+    for name in ("icon-192.png", "icon-512.png", "icon-maskable-512.png"):
+        icon = client.get(f"/static/icons/{name}")
+        assert icon.status_code == 200
+        assert icon.headers["content-type"] == "image/png"

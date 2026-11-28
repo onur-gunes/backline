@@ -1,0 +1,35 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "backline"
+version = "0.1.0"
+description = "Turn any song into a backing track: split it into stems, mute what you don't want, export the mix."
+readme = "README.md"
+requires-python = ">=3.11,<3.14"
+license = { text = "MIT" }
+authors = [{ name = "Backline contributors" }]
+dependencies = [
+  "fastapi>=0.115",
+  "uvicorn[standard]>=0.32",
+  "python-multipart>=0.0.12",
+  "demucs>=4.1.0",
+  "soundfile>=0.12",
+  "numpy>=1.26",
+]
+
+[project.scripts]
+backline = "backline.cli:main"
+
+[dependency-groups]
+dev = [
+  "pytest>=8.0",
+  "httpx>=0.27",
+]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/backline"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

@@ -1,0 +1,173 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Backline — backing tracks from any song</title>
+    <meta name="description" content="Split a song into stems, mute what you don't want, export a backing track. Runs locally." />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="/static/style.css" />
+  </head>
+  <body>
+    <header class="topbar">
+      <div class="brand">
+        <svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true">
+          <rect x="3" y="13" width="4" height="12" rx="2" />
+          <rect x="10" y="7" width="4" height="18" rx="2" />
+          <rect x="17" y="3" width="4" height="22" rx="2" />
+          <rect x="24" y="10" width="4" height="15" rx="2" />
+        </svg>
+        <div>
+          <h1>Backline</h1>
+          <p>Backing tracks from any song</p>
+        </div>
+      </div>
+      <div class="topbar-right">
+        <span id="device-badge" class="badge" title="Processing device">detecting…</span>
+        <a class="badge ghost-link" href="https://github.com/adefossez/demucs" target="_blank" rel="noreferrer">Demucs engine</a>
+      </div>
+    </header>
+
+    <main class="layout">
+      <aside class="sidebar">
+        <section class="panel">
+          <h2>Add a song</h2>
+          <div id="dropzone" class="dropzone" tabindex="0" role="button" aria-label="Upload an audio file">
+            <input id="file-input" type="file" accept=".mp3,.wav,.flac,.ogg,.oga,.opus,.m4a,.aac,.aiff,.aif,.wma,audio/*" hidden />
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M12 16V4m0 0L7 9m5-5 5 5" />
+              <path d="M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3" />
+            </svg>
+            <p><strong>Drop an audio file</strong><br /><span>or click to browse</span></p>
+            <p class="hint">mp3 · wav · flac · m4a · ogg</p>
+          </div>
+
+          <label class="field" for="model-select">Separation model</label>
+          <select id="model-select"></select>
+          <p id="model-desc" class="model-desc"></p>
+
+          <div id="upload-status" class="upload-status hidden" aria-live="polite">
+            <div class="progress"><div class="bar" id="upload-bar"></div></div>
+            <p id="upload-label">Uploading…</p>
+          </div>
+        </section>
+
+        <section class="panel library-panel">
+          <h2>Library <span id="job-count" class="count"></span></h2>
+          <div id="job-list" class="job-list"></div>
+          <p id="library-empty" class="empty-small">Nothing here yet. Add a song to get started.</p>
+        </section>
+      </aside>
+
+      <section class="content">
+        <div id="welcome" class="welcome">
+          <div class="welcome-hero">
+            <h2>Take a song apart.</h2>
+            <p>
+              Backline splits a recording into vocals, drums, bass and more — then lets you
+              mute or rebalance each part and export a practice-ready backing track.
+              Everything runs on this machine; nothing is uploaded anywhere.
+            </p>
+          </div>
+          <div class="welcome-cards">
+            <div class="card">
+              <span class="card-num">01</span>
+              <h3>Add the original</h3>
+              <p>Drop in an mp3, wav or flac. A four-minute song takes a minute or two to separate.</p>
+            </div>
+            <div class="card">
+              <span class="card-num">02</span>
+              <h3>Mute what you don't play</h3>
+              <p>Remove vocals for karaoke, drop the guitar, or keep just drums and bass. Solo any stem to hear it alone.</p>
+            </div>
+            <div class="card">
+              <span class="card-num">03</span>
+              <h3>Export and practise</h3>
+              <p>Render a WAV or 320k MP3 with your mix baked in, then loop it in your DAW or phone.</p>
+            </div>
+          </div>
+          <p class="welcome-note">
+            Tip: the six-stem model is the only common open model that pulls out piano and guitar,
+            but expect some bleed on dense mixes. For clean vocals and bass, use the four-stem fine-tuned model.
+          </p>
+        </div>
+
+        <article id="job-view" class="job-view hidden">
+          <header class="job-header">
+            <div class="job-heading">
+              <h2 id="job-title"></h2>
+              <p id="job-meta" class="meta"></p>
+            </div>
+            <div class="job-actions">
+              <button id="btn-original" class="ghost" disabled>Original</button>
+              <button id="btn-retry" class="ghost">Re-run</button>
+              <button id="btn-delete" class="ghost danger">Delete</button>
+            </div>
+          </header>
+
+          <div id="job-progress" class="job-progress hidden">
+            <div class="progress"><div class="bar" id="job-bar"></div></div>
+            <p id="job-stage">Queued</p>
+          </div>
+
+          <div id="job-error" class="error hidden"></div>
+
+          <div id="mixer" class="mixer hidden">
+            <div class="transport">
+              <button id="play" class="play" aria-label="Play">
+                <svg class="icon-play" viewBox="0 0 24 24"><path d="M8 5v14l11-7z" /></svg>
+                <svg class="icon-pause" viewBox="0 0 24 24"><path d="M7 5h4v14H7zM13 5h4v14h-4z" /></svg>
+              </button>
+              <div class="time"><span id="time-current">0:00</span> / <span id="time-total">0:00</span></div>
+              <input id="seek" class="seek" type="range" min="0" max="1000" value="0" step="1" aria-label="Seek" />
+              <div class="master" title="Master volume">
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M4 9v6h4l5 4V5L8 9H4z" />
+                  <path d="M17 8a5 5 0 0 1 0 8" />
+                </svg>
+                <input id="master-volume" type="range" min="0" max="100" value="90" aria-label="Master volume" />
+              </div>
+            </div>
+
+            <div id="mixer-loading" class="mixer-loading">
+              <span class="spinner"></span> Loading stems into the browser…
+            </div>
+
+            <div id="stems" class="stems"></div>
+
+            <div class="mixer-footer">
+              <div class="quick">
+                <span>Quick mixes</span>
+                <button data-preset="instrumental" class="chip">Remove vocals</button>
+                <button data-preset="rhythm" class="chip">Drums + bass</button>
+                <button data-preset="reset" class="chip">Reset</button>
+              </div>
+              <span id="mix-summary" class="mix-summary"></span>
+            </div>
+          </div>
+
+          <section class="panel export-panel">
+            <h2>Export backing track</h2>
+            <div class="export-row">
+              <label class="field" for="export-format">Format</label>
+              <select id="export-format">
+                <option value="wav">WAV · 24-bit</option>
+                <option value="mp3">MP3 · 320k</option>
+              </select>
+              <label class="check">
+                <input type="checkbox" id="export-normalize" checked />
+                Normalize peak to −1 dB
+              </label>
+              <button id="btn-export" class="primary">Render mix</button>
+            </div>
+            <p id="export-status" class="hint"></p>
+            <div id="exports" class="exports"></div>
+          </section>
+        </article>
+      </section>
+    </main>
+
+    <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+    <script src="/static/app.js"></script>
+  </body>
+</html>

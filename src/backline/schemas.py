@@ -1,0 +1,73 @@
+from __future__ import annotations
+
+from datetime import datetime, timezone
+from typing import Literal
+
+from pydantic import BaseModel, Field
+
+JobStatus = Literal["queued", "separating", "ready", "error"]
+
+
+def utcnow() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+class StemInfo(BaseModel):
+    name: str
+    label: str
+    file: str
+    peak_db: float
+    rms_db: float
+
+
+class ExportInfo(BaseModel):
+    id: str
+    file: str
+    filename: str
+    format: str
+    created_at: datetime = Field(default_factory=utcnow)
+    size_bytes: int
+    muted: list[str] = Field(default_factory=list)
+    gains: dict[str, float] = Field(default_factory=dict)
+
+
+class Job(BaseModel):
+    id: str
+    filename: str
+    title: str
+    model: str
+    status: JobStatus = "queued"
+    progress: float = 0.0
+    stage: str = "Queued"
+    error: str | None = None
+    created_at: datetime = Field(default_factory=utcnow)
+    started_at: datetime | None = None
+    completed_at: datetime | None = None
+    duration: float | None = None
+    sample_rate: int | None = None
+    stems: list[StemInfo] = Field(default_factory=list)
+    exports: list[ExportInfo] = Field(default_factory=list)
+
+
+class ExportRequest(BaseModel):
+    gains: dict[str, float] = Field(default_factory=dict)
+    muted: list[str] = Field(default_factory=list)
+    format: Literal["wav", "mp3"] = "wav"
+    normalize: bool = True
+
+
+class ModelInfo(BaseModel):
+    key: str
+    label: str
+    description: str
+    stems: list[str]
+    speed: str
+    quality: str
+    recommended: bool = False
+
+
+class HealthInfo(BaseModel):
+    status: str
+    version: str
+    device: str
+    default_model: str

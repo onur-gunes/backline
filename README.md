@@ -2,10 +2,14 @@
 
 Turn any song into a backing track.
 
+**Project site:** <https://onur-gunes.github.io/backline/>
+
 Backline is a local-first web app that splits an audio file into stems
 (vocals, drums, bass, other — optionally guitar and piano), lets you mute
 or rebalance them in the browser, and exports the result as a clean
 backing track. Everything runs on your machine; nothing is uploaded.
+
+![Backline's stem mixer](site/assets/screenshot.jpg)
 
 > Status: early MVP. See [docs/RESEARCH.md](docs/RESEARCH.md) for the
 > survey of open-source separation projects this is built on.
@@ -58,6 +62,25 @@ Environment variables:
 ```bash
 uv run pytest
 uv run uvicorn backline.api:app --reload --port 8765
+```
+
+## Project site
+
+`site/` is a static landing page published to GitHub Pages by
+`.github/workflows/deploy-pages.yml` on every push to `main`:
+
+- `main` → <https://onur-gunes.github.io/backline/>
+- `dev` → <https://onur-gunes.github.io/backline/dev/> (created the first time
+  a `dev` branch is pushed; both environments are rebuilt together so
+  publishing one never deletes the other)
+
+GitHub Pages cannot run the Python backend, so the published site is the
+project home and documentation. To use the app, run it locally.
+
+Preview the site without deploying:
+
+```bash
+cd site && python3 -m http.server 8000
 ```
 
 ## License

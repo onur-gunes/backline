@@ -1,0 +1,374 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Backline — turn any song into a backing track</title>
+    <meta
+      name="description"
+      content="Backline splits a song into vocals, drums, bass, guitar and piano, lets you mute what you don't play, and exports a backing track. Local-first, open source, MIT."
+    />
+    <link rel="icon" href="favicon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="styles.css" />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="Backline — turn any song into a backing track" />
+    <meta
+      property="og:description"
+      content="Local-first stem separation: mute vocals, guitar or piano, keep the rest, export a practice mix."
+    />
+    <meta property="og:image" content="https://onur-gunes.github.io/backline/assets/screenshot.jpg" />
+    <meta name="twitter:card" content="summary_large_image" />
+  </head>
+  <body>
+    <a class="skip" href="#main">Skip to content</a>
+
+    <header class="site-header">
+      <div class="wrap header-inner">
+        <a class="brand" href="#top" aria-label="Backline home">
+          <svg viewBox="0 0 32 32" aria-hidden="true">
+            <rect x="3" y="13" width="4" height="12" rx="2" />
+            <rect x="10" y="7" width="4" height="18" rx="2" />
+            <rect x="17" y="3" width="4" height="22" rx="2" />
+            <rect x="24" y="10" width="4" height="15" rx="2" />
+          </svg>
+          <span>Backline</span>
+        </a>
+        <button class="nav-toggle" aria-expanded="false" aria-controls="nav">Menu</button>
+        <nav id="nav" class="nav">
+          <a href="#features">Features</a>
+          <a href="#models">Models</a>
+          <a href="#install">Install</a>
+          <a href="#limits">Limits</a>
+          <a class="nav-gh" href="https://github.com/onur-gunes/backline" rel="noreferrer">
+            GitHub
+            <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5 11 11 5M6 5h5v5" /></svg>
+          </a>
+        </nav>
+      </div>
+    </header>
+
+    <main id="main">
+      <section class="hero" id="top">
+        <div class="wrap hero-grid">
+          <div class="hero-copy">
+            <p class="eyebrow"><span class="pulse"></span> Local-first · open source · MIT</p>
+            <h1>Turn any song into a <span class="grad">backing track</span>.</h1>
+            <p class="lede">
+              Backline splits a recording into vocals, drums, bass — plus guitar and piano —
+              then lets you mute what you don't play and export the mix. Everything runs on
+              your machine: no uploads, no accounts, no subscription.
+            </p>
+            <div class="cta-row">
+              <a class="btn primary" href="#install">Get started</a>
+              <a class="btn" href="https://github.com/onur-gunes/backline" rel="noreferrer">View source</a>
+            </div>
+            <div class="term">
+              <code>git clone https://github.com/onur-gunes/backline.git &amp;&amp; cd backline &amp;&amp; uv run backline</code>
+              <button
+                class="copy"
+                type="button"
+                data-copy="git clone https://github.com/onur-gunes/backline.git && cd backline && uv run backline"
+              >
+                Copy
+              </button>
+            </div>
+            <p class="fine">macOS · Linux · Python 3.11–3.13 · Apple GPU (MPS) or CPU</p>
+          </div>
+
+          <figure class="hero-shot reveal">
+            <div class="shot-bar">
+              <span class="dot"></span><span class="dot"></span><span class="dot"></span>
+              <span class="shot-url">127.0.0.1:8765</span>
+            </div>
+            <img
+              src="assets/screenshot.jpg"
+              alt="Backline's stem mixer showing vocals, drums, bass, other, guitar and piano with mute, solo and volume controls"
+              width="1600"
+              height="1101"
+            />
+          </figure>
+        </div>
+      </section>
+
+      <section class="section" id="features">
+        <div class="wrap">
+          <p class="kicker">What it does</p>
+          <h2>Separate. Mute. Export.</h2>
+          <div class="cards">
+            <article class="card reveal">
+              <div class="icon">
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M4 18V9M9 18V5M14 18v-6M19 18V8" />
+                </svg>
+              </div>
+              <h3>Split the recording</h3>
+              <p>
+                Hybrid Transformer Demucs pulls the mix apart into four stems, or six when you
+                need guitar and piano. One click, no cloud round-trip.
+              </p>
+            </article>
+            <article class="card reveal">
+              <div class="icon">
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M4 12h16M8 8v8M16 8v8" />
+                </svg>
+              </div>
+              <h3>Mix in the browser</h3>
+              <p>
+                Every stem is an audio source started on the same clock, so mute, solo and volume
+                stay sample-accurate while you practise. A/B the original any time.
+              </p>
+            </article>
+            <article class="card reveal">
+              <div class="icon">
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M12 3v12m0 0 4-4m-4 4-4-4M4 19h16" />
+                </svg>
+              </div>
+              <h3>Export a practice mix</h3>
+              <p>
+                Render 24-bit WAV or 320k MP3 with your mutes and levels baked in, peak-normalised
+                to −1 dBFS and ready for a DAW, phone or looper.
+              </p>
+            </article>
+          </div>
+
+          <div class="split">
+            <div class="split-copy reveal">
+              <h3>Built around the workflow, not the model</h3>
+              <p>
+                Separation is only half the job. Backline keeps a library of songs, remembers
+                every job on disk, and requeues interrupted work when you restart. Long tracks
+                are mixed block by block, so a six-minute song does not blow up memory.
+              </p>
+              <ul class="ticks">
+                <li>Quick mixes: remove vocals, drums + bass, reset</li>
+                <li>Original-mix A/B for checking what the model removed</li>
+                <li>Jobs survive restarts; failed runs can be retried</li>
+                <li>Runs offline after the one-time model download</li>
+              </ul>
+            </div>
+            <figure class="shot-small reveal">
+              <img
+                src="assets/screenshot-export.jpg"
+                alt="Export panel with WAV/MP3 format selection and peak normalisation"
+                width="1600"
+                height="1101"
+                loading="lazy"
+              />
+            </figure>
+          </div>
+        </div>
+      </section>
+
+      <section class="section alt" id="models">
+        <div class="wrap">
+          <p class="kicker">Under the hood</p>
+          <h2>Demucs, three ways.</h2>
+          <p class="section-lede">
+            The engine is <a href="https://github.com/adefossez/demucs" rel="noreferrer">Demucs v4</a>,
+            the maintained fork of Meta's Hybrid Transformer Demucs. Pick a model per job.
+          </p>
+
+          <div class="table-wrap reveal">
+            <table>
+              <thead>
+                <tr>
+                  <th>Model</th>
+                  <th>Stems</th>
+                  <th>Best for</th>
+                  <th>Speed</th>
+                  <th class="num">Vocals</th>
+                  <th class="num">Drums</th>
+                  <th class="num">Bass</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><code>htdemucs_6s</code></td>
+                  <td>6</td>
+                  <td>Piano + guitar workflows</td>
+                  <td>Fast</td>
+                  <td class="num">8.66</td>
+                  <td class="num">9.54</td>
+                  <td class="num">9.11</td>
+                </tr>
+                <tr>
+                  <td><code>htdemucs_ft</code></td>
+                  <td>4</td>
+                  <td>Cleanest vocals and bass</td>
+                  <td>~4× slower</td>
+                  <td class="num">9.19</td>
+                  <td class="num">10.11</td>
+                  <td class="num">10.38</td>
+                </tr>
+                <tr>
+                  <td><code>htdemucs</code></td>
+                  <td>4</td>
+                  <td>Quick first pass</td>
+                  <td>Fast</td>
+                  <td class="num">8.53</td>
+                  <td class="num">10.01</td>
+                  <td class="num">9.78</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <p class="note">
+            SDR in dB on MUSDB18-HQ, higher is better. Numbers from the 2026 StemSplit
+            benchmark; protocols differ slightly between papers, so treat them as a ranking.
+            The 6-stem model's “other” score drops because piano and guitar move into their own
+            stems.
+          </p>
+
+          <div class="callout">
+            <strong>The only mainstream open model with a piano stem is also the weakest at it.</strong>
+            Demucs' authors describe the 6-stem piano output as experimental, with bleed and
+            artefacts on dense mixes. Backline says so in the UI rather than hiding it.
+          </div>
+        </div>
+      </section>
+
+      <section class="section" id="install">
+        <div class="wrap install-grid">
+          <div class="reveal">
+            <p class="kicker">Get started</p>
+            <h2>Running in about a minute.</h2>
+            <ol class="steps">
+              <li>
+                <span class="step-num">1</span>
+                <div>
+                  <h3>Install the tools</h3>
+                  <p>
+                    <a href="https://docs.astral.sh/uv/" rel="noreferrer">uv</a> manages Python and
+                    dependencies; ffmpeg handles MP3 export and exotic input formats.
+                  </p>
+                  <pre class="mini"><code>brew install uv ffmpeg</code></pre>
+                </div>
+              </li>
+              <li>
+                <span class="step-num">2</span>
+                <div>
+                  <h3>Clone and run</h3>
+                  <p>uv creates the virtualenv and installs PyTorch and Demucs on first run.</p>
+                  <pre class="mini"><code>git clone https://github.com/onur-gunes/backline.git
+cd backline
+uv run backline</code></pre>
+                </div>
+              </li>
+              <li>
+                <span class="step-num">3</span>
+                <div>
+                  <h3>Drop in a song</h3>
+                  <p>
+                    The browser opens at <code>127.0.0.1:8765</code>. Separation downloads model
+                    weights once (~80 MB), then runs offline.
+                  </p>
+                </div>
+              </li>
+            </ol>
+          </div>
+
+          <aside class="req reveal">
+            <h3>Requirements</h3>
+            <ul>
+              <li><strong>Python 3.11–3.13</strong> — uv installs it for you</li>
+              <li><strong>ffmpeg</strong> — MP3 export and extra formats</li>
+              <li><strong>~2 GB disk</strong> — PyTorch plus model weights</li>
+              <li><strong>Apple Silicon or CPU</strong> — CUDA works too</li>
+              <li><strong>No GPU?</strong> CPU separation is ~1.5× track length</li>
+            </ul>
+            <h3>Configuration</h3>
+            <ul class="env">
+              <li><code>BACKLINE_PORT</code> <span>8765</span></li>
+              <li><code>BACKLINE_DATA_DIR</code> <span>./data</span></li>
+              <li><code>BACKLINE_DEVICE</code> <span>auto</span></li>
+              <li><code>BACKLINE_MODEL</code> <span>htdemucs_6s</span></li>
+            </ul>
+          </aside>
+        </div>
+      </section>
+
+      <section class="section alt" id="limits">
+        <div class="wrap">
+          <p class="kicker">No hype</p>
+          <h2>What it can't do yet.</h2>
+          <div class="limits">
+            <article class="reveal">
+              <h3>Piano is imperfect</h3>
+              <p>
+                The 6-stem model bleeds other instruments into the piano stem, especially on
+                dense productions. Use it as a starting point, not a multitrack master.
+              </p>
+            </article>
+            <article class="reveal">
+              <h3>Strings aren't a stem</h3>
+              <p>
+                No mainstream open model separates orchestral strings. They land in “other”,
+                sometimes partly in piano or guitar. A specialised chain is on the roadmap.
+              </p>
+            </article>
+            <article class="reveal">
+              <h3>It runs locally, not on this page</h3>
+              <p>
+                Separation needs Python and a few gigabytes of models, so this site is the
+                project home. The app itself runs on your machine — which is the point.
+              </p>
+            </article>
+          </div>
+          <p class="limits-more">
+            The full survey of open-source separation projects, benchmarks and design choices is in
+            <a href="https://github.com/onur-gunes/backline/blob/main/docs/RESEARCH.md" rel="noreferrer">docs/RESEARCH.md</a>.
+          </p>
+        </div>
+      </section>
+
+      <section class="section" id="roadmap">
+        <div class="wrap">
+          <p class="kicker">Roadmap</p>
+          <h2>Where this goes next.</h2>
+          <ul class="roadmap">
+            <li><span>01</span> Quality tiers — RoFormer vocal chain, then Demucs for the rest</li>
+            <li><span>02</span> Ensembles — average two or three models per stem</li>
+            <li><span>03</span> Stem cleanup — denoise and de-reverb options</li>
+            <li><span>04</span> Practice tools — tempo, key, transpose, count-in, loops</li>
+            <li><span>05</span> Export presets and a zip of all stems</li>
+          </ul>
+          <div class="end-cta">
+            <div>
+              <h3>Try it on a song you already know.</h3>
+              <p>Free, MIT-licensed, and your audio never leaves the machine.</p>
+            </div>
+            <a class="btn primary" href="https://github.com/onur-gunes/backline" rel="noreferrer">Get Backline</a>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="site-footer">
+      <div class="wrap footer-inner">
+        <div class="footer-brand">
+          <svg viewBox="0 0 32 32" aria-hidden="true">
+            <rect x="3" y="13" width="4" height="12" rx="2" />
+            <rect x="10" y="7" width="4" height="18" rx="2" />
+            <rect x="17" y="3" width="4" height="22" rx="2" />
+            <rect x="24" y="10" width="4" height="15" rx="2" />
+          </svg>
+          <span>Backline</span>
+        </div>
+        <p>
+          MIT-licensed. Separation by
+          <a href="https://github.com/adefossez/demucs" rel="noreferrer">Demucs</a>; model weights
+          are distributed separately by their authors.
+        </p>
+        <div class="footer-links">
+          <a href="https://github.com/onur-gunes/backline" rel="noreferrer">GitHub</a>
+          <a href="https://github.com/onur-gunes/backline/blob/main/docs/RESEARCH.md" rel="noreferrer">Research</a>
+          <a href="https://github.com/onur-gunes/backline/issues" rel="noreferrer">Issues</a>
+        </div>
+      </div>
+    </footer>
+
+    <script src="main.js"></script>
+  </body>
+</html>

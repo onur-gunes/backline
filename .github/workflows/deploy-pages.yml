@@ -1,0 +1,87 @@
+name: Deploy to GitHub Pages
+
+# One Pages site hosts both environments, mirroring the Songbook setup:
+#
+#   main -> https://onur-gunes.github.io/backline/
+#   dev  -> https://onur-gunes.github.io/backline/dev/
+#
+# A Pages deployment replaces the whole site, so a push to either branch has
+# to rebuild both environments. Each environment is always built from its own
+# branch, so a push to dev can never change what main serves.
+#
+# The site is static (site/), because Pages cannot run the FastAPI backend.
+# The app itself runs locally; this site is the project home and docs.
+
+on:
+  push:
+    branches: [main, dev]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  # A failing test run publishes nothing and leaves the current site up.
+  tests:
+    uses: ./.github/workflows/tests.yml
+
+  build:
+    needs: tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          path: prod
+
+      # The dev branch is optional: until it exists the site is just main.
+      - name: Check whether the dev branch exists
+        id: devbranch
+        run: |
+          if git ls-remote --exit-code --heads "$REPO" dev >/dev/null 2>&1; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+            echo "no dev branch yet — deploying main only"
+          fi
+        env:
+          REPO: ${{ github.server_url }}/${{ github.repository }}
+
+      - uses: actions/checkout@v4
+        if: steps.devbranch.outputs.exists == 'true'
+        with:
+          ref: dev
+          path: dev
+
+      - name: Assemble the site
+        run: |
+          mkdir -p _site
+          cp -R prod/site/. _site/
+          if [ "${{ steps.devbranch.outputs.exists }}" = "true" ]; then
+            cp -R dev/site _site/dev
+          fi
+          find _site -maxdepth 2 -name index.html -print
+
+      - uses: actions/configure-pages@v5
+        with:
+          enablement: true
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

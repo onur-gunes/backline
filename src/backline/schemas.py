@@ -29,6 +29,17 @@ class ExportInfo(BaseModel):
     size_bytes: int
     muted: list[str] = Field(default_factory=list)
     gains: dict[str, float] = Field(default_factory=dict)
+    metadata_file: str | None = None
+    metadata_filename: str | None = None
+
+
+class VocalSpanInfo(BaseModel):
+    """First and last clearly vocal part of the original song."""
+
+    start: float | None = None
+    end: float | None = None
+    confidence: float = 0.0
+    threshold_db: float | None = None
 
 
 class Job(BaseModel):
@@ -45,6 +56,7 @@ class Job(BaseModel):
     completed_at: datetime | None = None
     duration: float | None = None
     sample_rate: int | None = None
+    vocal_span: VocalSpanInfo | None = None
     stems: list[StemInfo] = Field(default_factory=list)
     exports: list[ExportInfo] = Field(default_factory=list)
 

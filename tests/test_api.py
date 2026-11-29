@@ -1,10 +1,13 @@
 from __future__ import annotations
 
+import numpy as np
 import pytest
+import soundfile as sf
 from fastapi.testclient import TestClient
 
 from backline.api import create_app
 from backline.config import Settings
+from backline.schemas import StemInfo, VocalSpanInfo
 
 
 @pytest.fixture()
@@ -61,6 +64,54 @@ def test_rejects_unknown_model(client):
         data={"model": "nope"},
     )
     assert response.status_code == 400
+
+
+def test_export_writes_songbook_metadata(client):
+    store = client.app.state.store
+    job = store.create("Harbour Lights", "htdemucs", ".wav")
+    rate = 44100
+    frames = rate * 2
+    stems = []
+    for name, label in (("vocals", "Vocals"), ("other", "Other")):
+        path = store.stems_dir(job.id) / f"{name}.wav"
+        sf.write(path, np.full((frames, 2), 0.1, dtype=np.float32), rate)
+        stems.append(
+            StemInfo(
+                name=name,
+                label=label,
+                file=f"stems/{name}.wav",
+                peak_db=-20.0,
+                rms_db=-20.0,
+            )
+        )
+
+    job.status = "ready"
+    job.duration = 2.0
+    job.sample_rate = rate
+    job.stems = stems
+    job.vocal_span = VocalSpanInfo(
+        start=0.5, end=1.5, confidence=0.9, threshold_db=-30.0
+    )
+    store.save(job)
+
+    response = client.post(
+        f"/api/jobs/{job.id}/exports",
+        json={"muted": ["vocals"], "format": "wav"},
+    )
+    assert response.status_code == 201
+    export = response.json()
+    assert export["metadata_file"].endswith(".json")
+    assert export["metadata_filename"] == "Harbour Lights - songbook.json"
+
+    metadata = client.get(
+        f"/api/jobs/{job.id}/exports/{export['id']}/metadata"
+    )
+    assert metadata.status_code == 200
+    body = metadata.json()
+    assert body["format"] == "backline.songbook"
+    assert body["duration"] == pytest.approx(2.0, abs=0.01)
+    assert body["vocalStart"] == 0.5
+    assert body["vocalEnd"] == 1.5
 
 
 def test_app_shell_is_a_pwa(client):

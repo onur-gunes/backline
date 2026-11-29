@@ -215,7 +215,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             raise HTTPException(status_code=400, detail="Unmute at least one stem")
 
         try:
-            path = runner_of(request).prepare_export(
+            path, metadata_path = runner_of(request).prepare_export(
                 job, gains, muted, payload.format, payload.normalize
             )
         except ValueError as exc:
@@ -232,6 +232,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             size_bytes=path.stat().st_size,
             muted=muted,
             gains={name: round(gain, 3) for name, gain in gains.items()},
+            metadata_file=f"exports/{metadata_path.name}",
+            metadata_filename=f"{mixer.safe_filename(job.title, 'songbook')}.json",
         )
         job = store.get(job_id)
         job.exports.insert(0, export)
@@ -250,6 +252,24 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             raise HTTPException(status_code=404, detail="Export file missing")
         media_type = "audio/mpeg" if export.format == "mp3" else "audio/wav"
         return FileResponse(path, media_type=media_type, filename=export.filename)
+
+    @app.get("/api/jobs/{job_id}/exports/{export_id}/metadata")
+    def download_metadata(job_id: str, export_id: str, request: Request) -> FileResponse:
+        store = store_of(request)
+        job = _get_job(store, job_id)
+        export = next((e for e in job.exports if e.id == export_id), None)
+        if export is None:
+            raise HTTPException(status_code=404, detail="Export not found")
+        if not export.metadata_file:
+            raise HTTPException(status_code=404, detail="Metadata file missing")
+        path = store.job_dir(job_id) / export.metadata_file
+        if not path.is_file():
+            raise HTTPException(status_code=404, detail="Metadata file missing")
+        return FileResponse(
+            path,
+            media_type="application/json",
+            filename=export.metadata_filename or f"{export.id}.json",
+        )
 
     # -- static --------------------------------------------------------
     if STATIC_DIR.is_dir():

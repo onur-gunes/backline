@@ -51,6 +51,7 @@ const el = {
   exportNormalize: $("#export-normalize"),
   btnExport: $("#btn-export"),
   exportStatus: $("#export-status"),
+  songbookTiming: $("#songbook-timing"),
   exports: $("#exports"),
   toast: $("#toast"),
 };
@@ -407,6 +408,20 @@ function renderJob(job) {
   parts.push(formatDate(job.created_at));
   el.jobMeta.textContent = parts.join(" · ");
 
+  if (el.songbookTiming) {
+    const span = job.vocal_span;
+    if (span && span.start != null) {
+      el.songbookTiming.textContent =
+        `Songbook timing: ${formatTime(job.duration || 0)} · ` +
+        `vocals ${formatTime(span.start)}–${formatTime(span.end != null ? span.end : job.duration || 0)}`;
+    } else if (job.status === "ready") {
+      el.songbookTiming.textContent =
+        "Songbook timing: no vocal entry detected; metadata uses the full track duration.";
+    } else {
+      el.songbookTiming.textContent = "";
+    }
+  }
+
   const running = job.status === "queued" || job.status === "separating";
   el.jobProgress.classList.toggle("hidden", !running);
   if (running) {
@@ -710,11 +725,15 @@ function renderExports(job) {
   for (const exp of job.exports) {
     const item = document.createElement("div");
     item.className = "export-item";
+    const meta = exp.metadata_file
+      ? `<a href="/api/jobs/${job.id}/exports/${encodeURIComponent(exp.id)}/metadata" download="${escapeHtml(exp.metadata_filename || "songbook.json")}">Metadata</a>`
+      : "";
     item.innerHTML = `
       <span class="fmt">${exp.format}</span>
       <span class="name">${escapeHtml(exp.filename)}</span>
       <span class="size">${formatBytes(exp.size_bytes)}</span>
-      <a href="/api/jobs/${job.id}/exports/${encodeURIComponent(exp.id)}" download="${escapeHtml(exp.filename)}">Download</a>`;
+      <a href="/api/jobs/${job.id}/exports/${encodeURIComponent(exp.id)}" download="${escapeHtml(exp.filename)}">Download</a>
+      ${meta}`;
     el.exports.append(item);
   }
 }
@@ -748,8 +767,8 @@ async function renderExport() {
     job.exports.unshift(exp);
     state.renderedExportsFor = `${job.id}:${job.exports.map((e) => e.id).join(",")}`;
     renderExports(job);
-    el.exportStatus.textContent = `Rendered ${exp.filename} · ${formatBytes(exp.size_bytes)}`;
-    toast("Backing track ready");
+    el.exportStatus.textContent = `Rendered ${exp.filename} · ${formatBytes(exp.size_bytes)} + metadata`;
+    toast("Backing track and Songbook metadata ready");
     const link = document.createElement("a");
     link.href = `/api/jobs/${job.id}/exports/${encodeURIComponent(exp.id)}`;
     link.download = exp.filename;

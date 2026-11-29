@@ -624,6 +624,7 @@ button.primary:active { transform: scale(0.98); }
 .export-item {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 10px;
   padding: 8px 10px;
   border: 1px solid var(--line);

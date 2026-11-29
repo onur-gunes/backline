@@ -86,6 +86,50 @@ app will only reach the server while the reverse tunnel is active.
 3. The UI plays all stems in sync; mute/solo/volume change the mix live.
 4. Export renders the mix server-side with ffmpeg/soundfile and hands you
    a WAV (or MP3) download.
+5. Every export also writes a **Songbook metadata** JSON beside the audio.
+   It records the exact duration and the vocal entry/exit found in the vocals
+   stem, so a muted-vocal backing track can still tell Songbook when to start
+   scrolling and how long to take. See [Songbook metadata](#songbook-metadata).
+
+## Songbook metadata
+
+Each render writes two files: the audio (for example
+`Harbour Lights - backing.mp3`) and a sidecar with the same stem name and a
+`.json` extension (for example `backing-20261129-185804-1ab1e9.json`). The
+download list shows a **Metadata** link next to the audio.
+
+```json
+{
+  "format": "backline.songbook",
+  "version": 1,
+  "title": "Harbour Lights",
+  "audio": "backing-20261129-185804-1ab1e9.mp3",
+  "duration": 213.456,
+  "vocalStart": 8.213,
+  "vocalEnd": 205.32,
+  "vocalConfidence": 0.82,
+  "sampleRate": 44100,
+  "model": "htdemucs_6s",
+  "createdAt": "2026-11-29T18:58:04+00:00"
+}
+```
+
+| Field | Meaning |
+| --- | --- |
+| `duration` | Exact duration of the rendered backing track, in seconds |
+| `vocalStart` | First clearly vocal moment in the original song, in seconds; `null` when no vocals were detected |
+| `vocalEnd` | Last clearly vocal moment, in seconds; `null` when no vocals were detected |
+| `vocalConfidence` | 0–1 confidence for the detected span |
+| `audio` | Filename of the audio file the metadata belongs to |
+
+Vocal detection analyses the Demucs vocals stem with a relative threshold, so
+it tolerates the bleed Demucs leaves behind and ignores short blips. It runs
+once after separation and is reused for every export of that job. Old jobs
+are analysed the first time they are exported.
+
+Load the audio and the JSON together in Songbook's **Backing track** block.
+Songbook uses `vocalStart` to wait for the vocal entry and `duration` to time
+the scroll; the audio itself can have the vocals muted.
 
 ## Models
 

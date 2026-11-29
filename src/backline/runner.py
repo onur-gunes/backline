@@ -7,9 +7,9 @@ import uuid
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-from . import mixer
+from . import analysis, mixer, songbook
 from .config import Settings
-from .schemas import Job, StemInfo, utcnow
+from .schemas import Job, StemInfo, VocalSpanInfo, utcnow
 from .separator import (
     STEM_LABELS,
     get_model_spec,
@@ -79,6 +79,7 @@ class JobRunner:
         job.progress = 0.0
         job.error = None
         job.stems = []
+        job.vocal_span = None
         job.stage = f"Loading {spec.label} model"
         self.store.save(job)
 
@@ -123,6 +124,19 @@ class JobRunner:
         if not stems:
             raise RuntimeError("Separation produced no stems")
 
+        vocals = written.get("vocals")
+        if vocals is not None:
+            job.stage = "Finding vocal entry"
+            job.progress = 1.0
+            self.store.save(job)
+            try:
+                span = analysis.find_vocal_span(vocals)
+                job.vocal_span = VocalSpanInfo(**span.as_dict())
+            except Exception as exc:
+                # Timing is a bonus; never fail an otherwise good separation.
+                logger.warning("Vocal analysis failed for %s: %s", job.id, exc)
+                job.vocal_span = None
+
         self.store.write_peaks(job.id, peaks)
         job.stems = stems
         job.status = "ready"
@@ -158,19 +172,45 @@ class JobRunner:
         job.stage = "Queued"
         job.error = None
         job.stems = []
+        job.vocal_span = None
         job.completed_at = None
         self.store.save(job)
         self.submit(job_id)
         return job
 
-    def prepare_export(self, job: Job, gains: dict[str, float], muted: list[str], fmt: str, normalize: bool) -> Path:
+    def _ensure_vocal_span(self, job: Job) -> None:
+        """Backfill timing for jobs separated before vocal analysis existed."""
+        if job.vocal_span is not None:
+            return
+        vocals = next((stem for stem in job.stems if stem.name == "vocals"), None)
+        if vocals is None:
+            return
+        path = self.store.job_dir(job.id) / vocals.file
+        if not path.is_file():
+            return
+        try:
+            span = analysis.find_vocal_span(path)
+        except Exception as exc:
+            logger.warning("Vocal analysis failed for %s: %s", job.id, exc)
+            return
+        job.vocal_span = VocalSpanInfo(**span.as_dict())
+        self.store.save(job)
+
+    def prepare_export(
+        self,
+        job: Job,
+        gains: dict[str, float],
+        muted: list[str],
+        fmt: str,
+        normalize: bool,
+    ) -> tuple[Path, Path]:
         stems = {stem.name: self.store.job_dir(job.id) / stem.file for stem in job.stems}
         if not stems:
             raise ValueError("Job has no stems to export")
         stamp = utcnow().strftime("%Y%m%d-%H%M%S")
         unique = uuid.uuid4().hex[:6]
         target = self.store.exports_dir(job.id) / f"backing-{stamp}-{unique}.{fmt}"
-        return mixer.render_mix(
+        audio = mixer.render_mix(
             stems,
             target,
             gains=gains,
@@ -178,3 +218,6 @@ class JobRunner:
             fmt=fmt,
             normalize=normalize,
         )
+        self._ensure_vocal_span(job)
+        metadata = songbook.write_metadata(audio.with_suffix(".json"), job, audio)
+        return audio, metadata

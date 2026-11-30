@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+import io
 import time
+import zipfile
 
 import numpy as np
 import soundfile as sf
@@ -137,15 +139,18 @@ def test_batch_exports_audio_and_metadata(client, tmp_path):
 
     assert batch["status"] == "done"
     assert [item["status"] for item in batch["items"]] == ["done", "done"]
-    assert batch["items"][0]["audio_filename"].endswith(".wav")
-    assert batch["items"][0]["metadata_filename"].endswith(".json")
-    assert "Remove vocals" in batch["items"][0]["audio_filename"]
-    assert "Remove vocals" in batch["items"][0]["metadata_filename"]
+    first_audio = batch["items"][0]["audio_filename"]
+    first_meta = batch["items"][0]["metadata_filename"]
+    assert first_audio == "First Song/First Song - backing (Remove vocals).wav"
+    assert first_meta == "First Song/First Song - songbook (Remove vocals).json"
 
-    saved = sorted(path.name for path in output_dir.iterdir())
-    assert len(saved) == 4
-    assert any(name.startswith("First Song - backing (Remove vocals)") for name in saved)
-    assert any(name.startswith("First Song - songbook (Remove vocals)") for name in saved)
+    folders = sorted(path.name for path in output_dir.iterdir() if path.is_dir())
+    assert folders == ["First Song", "Second Song"]
+    saved = sorted(path.name for path in (output_dir / "First Song").iterdir())
+    assert saved == [
+        "First Song - backing (Remove vocals).wav",
+        "First Song - songbook (Remove vocals).json",
+    ]
 
     audio = client.get(f"/api/batches/{batch['id']}/items/0/audio")
     assert audio.status_code == 200
@@ -156,11 +161,15 @@ def test_batch_exports_audio_and_metadata(client, tmp_path):
     body = metadata.json()
     assert body["format"] == "backline.songbook"
     assert body["title"] == "First Song"
-    assert body["audio"] == batch["items"][0]["audio_filename"]
+    assert body["audio"] == "First Song - backing (Remove vocals).wav"
 
     archive = client.get(f"/api/batches/{batch['id']}/zip")
     assert archive.status_code == 200
     assert archive.headers["content-type"] == "application/zip"
+    with zipfile.ZipFile(io.BytesIO(archive.content)) as zf:
+        names = set(zf.namelist())
+    assert first_audio in names
+    assert first_meta in names
 
 
 def test_batch_rejects_unsupported_upload(client):

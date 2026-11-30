@@ -108,6 +108,22 @@ def _unique_path(directory: Path, base: str, suffix: str) -> Path:
     return candidate
 
 
+def _unique_dir(directory: Path, base: str) -> Path:
+    """Create a per-song folder, adding a number when the name is taken."""
+    candidate = directory / base
+    index = 2
+    while candidate.exists():
+        candidate = directory / f"{base} ({index})"
+        index += 1
+    candidate.mkdir(parents=True)
+    return candidate
+
+
+def _folder_name(title: str) -> str:
+    """The song title as a folder name, without the export suffix."""
+    return mixer.safe_filename(title).removesuffix(" - backing")
+
+
 class BatchRunner:
     """Process batches one at a time, one song at a time.
 
@@ -207,13 +223,14 @@ class BatchRunner:
                 job, gains, muted, batch.format, batch.normalize
             )
             label = mix_label(batch.preset)
+            folder = _unique_dir(output_dir, _folder_name(job.title))
             audio_target = _unique_path(
-                output_dir,
+                folder,
                 mixer.safe_filename(job.title, f"backing ({label})"),
                 audio.suffix,
             )
             metadata_target = _unique_path(
-                output_dir,
+                folder,
                 mixer.safe_filename(job.title, f"songbook ({label})"),
                 ".json",
             )
@@ -228,8 +245,8 @@ class BatchRunner:
             item.status = "done"
             item.stage = "Done"
             item.error = None
-            item.audio_filename = audio_target.name
-            item.metadata_filename = metadata_target.name
+            item.audio_filename = audio_target.relative_to(output_dir).as_posix()
+            item.metadata_filename = metadata_target.relative_to(output_dir).as_posix()
             item.size_bytes = audio_target.stat().st_size
         except Exception as exc:
             self._fail_item(batch, item, f"{type(exc).__name__}: {exc}")

@@ -813,6 +813,10 @@ function titleCase(name) {
   return name.charAt(0).toUpperCase() + name.slice(1);
 }
 
+function baseName(path) {
+  return String(path || "").split("/").pop();
+}
+
 function addBatchFiles(files) {
   for (const file of files || []) {
     if (!file) continue;
@@ -947,8 +951,8 @@ function renderBatch(batch) {
 
     const links =
       item.status === "done"
-        ? `<a href="/api/batches/${batch.id}/items/${index}/audio" download="${escapeHtml(item.audio_filename || "audio")}">Audio</a>
-           <a href="/api/batches/${batch.id}/items/${index}/metadata" download="${escapeHtml(item.metadata_filename || "songbook.json")}">Metadata</a>`
+        ? `<a href="/api/batches/${batch.id}/items/${index}/audio" download="${escapeHtml(baseName(item.audio_filename) || "audio")}">Audio</a>
+           <a href="/api/batches/${batch.id}/items/${index}/metadata" download="${escapeHtml(baseName(item.metadata_filename) || "songbook.json")}">Metadata</a>`
         : "";
     row.innerHTML = `<span class="name">${escapeHtml(item.title)}</span><span class="status">${escapeHtml(status)}</span>${links}`;
     el.batchList.append(row);

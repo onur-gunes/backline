@@ -150,19 +150,19 @@ mix, then saves each backing track and its Songbook metadata into a folder.
 5. Press **Start batch**.
 
 Backline separates each song in the existing single-worker queue, renders the
-chosen mix, and writes two files per song:
+chosen mix, and writes one folder per song with two files:
 
-- `<title> - backing (<mix>).<wav|mp3>`
-- `<title> - songbook (<mix>).json`
+- `<title>/<title> - backing (<mix>).<wav|mp3>`
+- `<title>/<title> - songbook (<mix>).json`
 
 `<mix>` is the chosen preset name (for example `Remove vocals and guitar`) or
-`Custom mix`, so several mixes of the same song can live in one folder without
-colliding.
+`Custom mix`. If a song title is already used in the output folder, the new
+folder gets a ` (2)` suffix, so several mixes of the same song stay separate.
 
 The metadata's `audio` field points at the saved audio filename, so the pair
 can be loaded straight into Songbook. Each finished item has **Audio** and
 **Metadata** links, and **Download all (.zip)** pulls the whole batch to the
-device you are browsing from.
+device you are browsing from, keeping the per-song folders.
 
 Batches run one at a time and survive a server restart: unfinished batches are
 requeued on startup. The **Remove guitar** and **Remove vocals + guitar** mixes

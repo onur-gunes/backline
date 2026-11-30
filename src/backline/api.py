@@ -332,7 +332,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         if not path.is_file():
             raise HTTPException(status_code=404, detail="Audio file missing")
         media_type = "audio/mpeg" if batch.format == "mp3" else "audio/wav"
-        return FileResponse(path, media_type=media_type, filename=item.audio_filename)
+        return FileResponse(
+            path, media_type=media_type, filename=Path(item.audio_filename).name
+        )
 
     @app.get("/api/batches/{batch_id}/items/{index}/metadata")
     def download_batch_metadata(
@@ -346,7 +348,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         if not path.is_file():
             raise HTTPException(status_code=404, detail="Metadata file missing")
         return FileResponse(
-            path, media_type="application/json", filename=item.metadata_filename
+            path,
+            media_type="application/json",
+            filename=Path(item.metadata_filename).name,
         )
 
     @app.get("/api/batches/{batch_id}/zip")

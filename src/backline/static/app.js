@@ -484,6 +484,11 @@ function buildStems(job) {
   el.btnOriginal.setAttribute("aria-pressed", "false");
   el.stems.innerHTML = "";
 
+  const guitarChip = $('[data-preset="no-guitar"]');
+  if (guitarChip) {
+    guitarChip.classList.toggle("hidden", !job.stems.some((s) => s.name === "guitar"));
+  }
+
   for (const stem of job.stems) {
     state.volumes[stem.name] = 1;
     const color = STEM_COLORS[stem.name] || "#8b8fff";
@@ -1090,6 +1095,8 @@ function applyPreset(preset) {
     state.muted = new Set(names.filter((n) => n === "vocals"));
   } else if (preset === "instrumental-guitar") {
     state.muted = new Set(names.filter((n) => n === "vocals" || n === "guitar"));
+  } else if (preset === "no-guitar") {
+    state.muted = new Set(names.filter((n) => n === "guitar"));
   } else if (preset === "rhythm") {
     const keep = new Set(["drums", "bass"]);
     state.muted = new Set(names.filter((n) => !keep.has(n)));

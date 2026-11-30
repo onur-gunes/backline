@@ -138,8 +138,9 @@ mix, then saves each backing track and its Songbook metadata into a folder.
 
 1. Drop several songs onto the batch dropzone (or click to browse).
 2. Pick one quick mix — **Remove vocals**, **Remove vocals + guitar**,
-   **Drums + bass** or **Full mix** — or **Custom levels…** to set a volume
-   and mute for every stem. The same mix is applied to every song.
+   **Remove guitar**, **Drums + bass** or **Full mix** — or **Custom levels…**
+   to set a volume and mute for every stem. The same mix is applied to every
+   song.
 3. Choose WAV or MP3 and whether to normalize.
 4. Set **Save mixes to folder** to a folder on the machine running Backline
    (default `./data/batch`, or set `BACKLINE_BATCH_DIR`).
@@ -161,8 +162,8 @@ can be loaded straight into Songbook. Each finished item has **Audio** and
 device you are browsing from.
 
 Batches run one at a time and survive a server restart: unfinished batches are
-requeued on startup. The **Remove vocals + guitar** mix is also available on
-the single-song mixer.
+requeued on startup. The **Remove guitar** and **Remove vocals + guitar** mixes
+are also available on the single-song mixer.
 
 ## Models
 

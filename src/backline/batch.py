@@ -26,6 +26,7 @@ PRESETS: dict[str, dict] = {
         "muted": ["vocals", "guitar"],
         "keep": None,
     },
+    "no-guitar": {"label": "Remove guitar", "muted": ["guitar"], "keep": None},
     "rhythm": {"label": "Drums + bass", "muted": [], "keep": ["drums", "bass"]},
     "all": {"label": "Full mix", "muted": [], "keep": None},
 }

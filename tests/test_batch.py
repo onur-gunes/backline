@@ -56,6 +56,8 @@ def test_resolve_mix_presets():
     )
     # Four-stem models simply have no guitar stem to drop.
     assert resolve_mix("no-vocals-guitar", FOUR_STEMS) == ({}, ["vocals"])
+    assert resolve_mix("no-guitar", SIX_STEMS) == ({}, ["guitar"])
+    assert resolve_mix("no-guitar", FOUR_STEMS) == ({}, [])
     assert resolve_mix("rhythm", SIX_STEMS) == (
         {},
         ["vocals", "other", "guitar", "piano"],
@@ -66,6 +68,7 @@ def test_resolve_mix_presets():
 def test_mix_labels():
     assert mix_label("instrumental") == "Remove vocals"
     assert mix_label("no-vocals-guitar") == "Remove vocals and guitar"
+    assert mix_label("no-guitar") == "Remove guitar"
     assert mix_label("rhythm") == "Drums and bass"
     assert mix_label("all") == "Full mix"
     assert mix_label("custom") == "Custom mix"
@@ -96,7 +99,7 @@ def test_batch_defaults(client):
     body = client.get("/api/batches/defaults").json()
     assert body["output_dir"].endswith("batch")
     keys = {preset["key"] for preset in body["presets"]}
-    assert {"instrumental", "no-vocals-guitar", "rhythm", "all"} <= keys
+    assert {"instrumental", "no-vocals-guitar", "no-guitar", "rhythm", "all"} <= keys
 
 
 def test_batch_exports_audio_and_metadata(client, tmp_path):

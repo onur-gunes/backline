@@ -26,12 +26,14 @@ class Settings:
     default_model: str
     max_upload_mb: int
     open_browser: bool = True
+    batch_dir: Path | None = None
 
     @classmethod
     def load(cls) -> "Settings":
         raw_dir = os.environ.get("BACKLINE_DATA_DIR")
         data_dir = Path(raw_dir).expanduser() if raw_dir else PROJECT_ROOT / "data"
         device = os.environ.get("BACKLINE_DEVICE") or None
+        raw_batch = os.environ.get("BACKLINE_BATCH_DIR")
         return cls(
             data_dir=data_dir,
             host=os.environ.get("BACKLINE_HOST", "127.0.0.1"),
@@ -40,8 +42,17 @@ class Settings:
             default_model=os.environ.get("BACKLINE_MODEL", "htdemucs_6s"),
             max_upload_mb=_env_int("BACKLINE_MAX_UPLOAD_MB", 300),
             open_browser=os.environ.get("BACKLINE_NO_BROWSER") != "1",
+            batch_dir=Path(raw_batch).expanduser() if raw_batch else None,
         )
 
     @property
     def jobs_dir(self) -> Path:
         return self.data_dir / "jobs"
+
+    @property
+    def batches_dir(self) -> Path:
+        return self.data_dir / "batches"
+
+    @property
+    def default_batch_dir(self) -> Path:
+        return self.batch_dir or (self.data_dir / "batch")

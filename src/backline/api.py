@@ -1,24 +1,34 @@
 from __future__ import annotations
 
+import json
 import logging
 import mimetypes
+import uuid
+import zipfile
 from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
+from starlette.background import BackgroundTask
 
 from . import __version__
 from . import mixer
+from .batch import CUSTOM_PRESET, PRESETS, BatchRunner
 from .config import Settings
 from .runner import JobRunner
 from .schemas import (
+    Batch,
+    BatchDefaults,
+    BatchItem,
+    BatchRequest,
     ExportInfo,
     ExportRequest,
     HealthInfo,
     Job,
     ModelInfo,
+    PresetInfo,
     utcnow,
 )
 from .separator import (
@@ -27,7 +37,7 @@ from .separator import (
     device_label,
     resolve_device,
 )
-from .store import JobNotFound, JobStore
+from .store import BatchStore, JobNotFound, JobStore
 
 logger = logging.getLogger(__name__)
 
@@ -47,8 +57,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         settings.data_dir.mkdir(parents=True, exist_ok=True)
         store = JobStore(settings.jobs_dir)
         runner = JobRunner(store, settings)
+        batch_store = BatchStore(settings.batches_dir)
+        batch_runner = BatchRunner(batch_store, store, runner)
         app.state.store = store
         app.state.runner = runner
+        app.state.batch_store = batch_store
+        app.state.batch_runner = batch_runner
         app.state.settings = settings
         # Requeue anything that was interrupted by a previous shutdown.
         for job in store.list():
@@ -58,9 +72,16 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 job.progress = 0.0
                 store.save(job)
                 runner.submit(job.id)
+        for batch in batch_store.list():
+            if batch.status in ("queued", "running"):
+                batch.status = "queued"
+                batch.error = None
+                batch_store.save(batch)
+                batch_runner.submit(batch.id)
         try:
             yield
         finally:
+            batch_runner.shutdown()
             runner.shutdown()
 
     app = FastAPI(title="Backline", version=__version__, lifespan=lifespan)
@@ -70,6 +91,73 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     def runner_of(request: Request) -> JobRunner:
         return request.app.state.runner
+
+    def batch_store_of(request: Request) -> BatchStore:
+        return request.app.state.batch_store
+
+    def batch_runner_of(request: Request) -> BatchRunner:
+        return request.app.state.batch_runner
+
+    async def save_upload(file: UploadFile, model: str, store: JobStore) -> Job:
+        """Validate, stream and register one uploaded source file."""
+        filename = file.filename or "upload"
+        suffix = Path(filename).suffix.lower()
+        if suffix not in ALLOWED_EXTENSIONS:
+            raise HTTPException(
+                status_code=415,
+                detail=f"Unsupported file type {suffix or '(none)'}. "
+                f"Try mp3, wav, flac, ogg, m4a or aiff.",
+            )
+        title = Path(filename).stem.strip() or "Untitled"
+        job = store.create(title=title, model=model, suffix=suffix)
+        destination = store.source_path(job)
+        limit = settings.max_upload_mb * 1024 * 1024
+        size = 0
+        try:
+            with destination.open("wb") as out:
+                while chunk := await file.read(1024 * 1024):
+                    size += len(chunk)
+                    if size > limit:
+                        raise HTTPException(
+                            status_code=413,
+                            detail=f"File is larger than {settings.max_upload_mb} MB",
+                        )
+                    out.write(chunk)
+        except BaseException:
+            store.delete(job.id)
+            raise
+
+        duration, sample_rate = mixer.probe_audio(destination)
+        job.duration = duration
+        job.sample_rate = sample_rate
+        job.stage = "Queued"
+        store.save(job)
+        return job
+
+    def build_batch(
+        jobs: list[Job],
+        output_dir: str,
+        preset: str,
+        gains: dict[str, float],
+        muted: list[str],
+        fmt: str,
+        normalize: bool,
+        model: str | None = None,
+    ) -> Batch:
+        if preset not in PRESETS and preset != CUSTOM_PRESET:
+            raise HTTPException(status_code=400, detail=f"Unknown mix preset {preset!r}")
+        target = Path(output_dir).expanduser() if output_dir.strip() else settings.default_batch_dir
+        return Batch(
+            id=uuid.uuid4().hex,
+            model=model,
+            preset=preset,
+            gains=gains,
+            muted=muted,
+            format=fmt,
+            normalize=normalize,
+            output_dir=str(target),
+            items=[BatchItem(job_id=job.id, title=job.title) for job in jobs],
+        )
 
     # -- meta ----------------------------------------------------------
     @app.get("/api/health", response_model=HealthInfo)
@@ -112,46 +200,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         file: UploadFile = File(...),
         model: str = Form(default=""),
     ) -> Job:
-        store = store_of(request)
-        filename = file.filename or "upload"
-        suffix = Path(filename).suffix.lower()
-        if suffix not in ALLOWED_EXTENSIONS:
-            raise HTTPException(
-                status_code=415,
-                detail=f"Unsupported file type {suffix or '(none)'}. "
-                f"Try mp3, wav, flac, ogg, m4a or aiff.",
-            )
         model = model or settings.default_model
         if model not in MODELS:
             raise HTTPException(status_code=400, detail=f"Unknown model {model!r}")
-
-        title = Path(filename).stem.strip() or "Untitled"
-        job = store.create(title=title, model=model, suffix=suffix)
-        destination = store.source_path(job)
-        limit = settings.max_upload_mb * 1024 * 1024
-        size = 0
-        try:
-            with destination.open("wb") as out:
-                while chunk := await file.read(1024 * 1024):
-                    size += len(chunk)
-                    if size > limit:
-                        raise HTTPException(
-                            status_code=413,
-                            detail=f"File is larger than {settings.max_upload_mb} MB",
-                        )
-                    out.write(chunk)
-        except HTTPException:
-            store.delete(job.id)
-            raise
-        except Exception:
-            store.delete(job.id)
-            raise
-
-        duration, sample_rate = mixer.probe_audio(destination)
-        job.duration = duration
-        job.sample_rate = sample_rate
-        job.stage = "Queued"
-        store.save(job)
+        job = await save_upload(file, model, store_of(request))
         runner_of(request).submit(job.id)
         return job
 
@@ -170,6 +222,157 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         if job.status in ("queued", "separating"):
             raise HTTPException(status_code=409, detail="Job is still running")
         store.delete(job_id)
+
+    # -- batches -------------------------------------------------------
+    @app.get("/api/batches/defaults", response_model=BatchDefaults)
+    def batch_defaults() -> BatchDefaults:
+        return BatchDefaults(
+            output_dir=str(settings.default_batch_dir),
+            presets=[
+                PresetInfo(key=key, label=value["label"])
+                for key, value in PRESETS.items()
+            ],
+        )
+
+    @app.get("/api/batches", response_model=list[Batch])
+    def list_batches(request: Request) -> list[Batch]:
+        return batch_store_of(request).list()
+
+    @app.post("/api/batches", response_model=Batch, status_code=201)
+    def create_batch(payload: BatchRequest, request: Request) -> Batch:
+        store = store_of(request)
+        if not payload.job_ids:
+            raise HTTPException(status_code=400, detail="Add at least one song")
+        jobs = [_get_job(store, job_id) for job_id in payload.job_ids]
+        batch = build_batch(
+            jobs,
+            payload.output_dir,
+            payload.preset,
+            payload.gains,
+            payload.muted,
+            payload.format,
+            payload.normalize,
+        )
+        batch_store_of(request).save(batch)
+        batch_runner_of(request).submit(batch.id)
+        return batch
+
+    @app.post("/api/batches/upload", response_model=Batch, status_code=201)
+    async def create_batch_upload(
+        request: Request,
+        files: list[UploadFile] = File(...),
+        model: str = Form(default=""),
+        preset: str = Form(default="instrumental"),
+        gains: str = Form(default="{}"),
+        muted: str = Form(default="[]"),
+        format: str = Form(default="wav"),
+        normalize: bool = Form(default=True),
+        output_dir: str = Form(default=""),
+    ) -> Batch:
+        store = store_of(request)
+        model = model or settings.default_model
+        if model not in MODELS:
+            raise HTTPException(status_code=400, detail=f"Unknown model {model!r}")
+        if not files:
+            raise HTTPException(status_code=400, detail="Add at least one song")
+        if format not in ("wav", "mp3"):
+            raise HTTPException(status_code=400, detail=f"Unknown format {format!r}")
+        if preset not in PRESETS and preset != CUSTOM_PRESET:
+            raise HTTPException(status_code=400, detail=f"Unknown mix preset {preset!r}")
+        try:
+            gain_map = {str(k): float(v) for k, v in json.loads(gains or "{}").items()}
+            muted_list = [str(name) for name in json.loads(muted or "[]")]
+        except (ValueError, TypeError, AttributeError):
+            raise HTTPException(status_code=400, detail="Invalid mix levels") from None
+
+        jobs: list[Job] = []
+        try:
+            for file in files:
+                jobs.append(await save_upload(file, model, store))
+        except BaseException:
+            for job in jobs:
+                store.delete(job.id)
+            raise
+
+        batch = build_batch(
+            jobs,
+            output_dir,
+            preset,
+            gain_map,
+            muted_list,
+            format,
+            normalize,
+            model=model,
+        )
+        batch_store_of(request).save(batch)
+        for job in jobs:
+            runner_of(request).submit(job.id)
+        batch_runner_of(request).submit(batch.id)
+        return batch
+
+    @app.get("/api/batches/{batch_id}", response_model=Batch)
+    def get_batch(batch_id: str, request: Request) -> Batch:
+        return _get_batch(batch_store_of(request), batch_id)
+
+    @app.delete("/api/batches/{batch_id}", status_code=204)
+    def delete_batch(batch_id: str, request: Request) -> None:
+        batch_store = batch_store_of(request)
+        _get_batch(batch_store, batch_id)
+        batch_store.delete(batch_id)
+
+    @app.get("/api/batches/{batch_id}/items/{index}/audio")
+    def download_batch_audio(
+        batch_id: str, index: int, request: Request
+    ) -> FileResponse:
+        batch = _get_batch(batch_store_of(request), batch_id)
+        item = _batch_item(batch, index)
+        if not item.audio_filename:
+            raise HTTPException(status_code=404, detail="Audio file missing")
+        path = Path(batch.output_dir).expanduser() / item.audio_filename
+        if not path.is_file():
+            raise HTTPException(status_code=404, detail="Audio file missing")
+        media_type = "audio/mpeg" if batch.format == "mp3" else "audio/wav"
+        return FileResponse(path, media_type=media_type, filename=item.audio_filename)
+
+    @app.get("/api/batches/{batch_id}/items/{index}/metadata")
+    def download_batch_metadata(
+        batch_id: str, index: int, request: Request
+    ) -> FileResponse:
+        batch = _get_batch(batch_store_of(request), batch_id)
+        item = _batch_item(batch, index)
+        if not item.metadata_filename:
+            raise HTTPException(status_code=404, detail="Metadata file missing")
+        path = Path(batch.output_dir).expanduser() / item.metadata_filename
+        if not path.is_file():
+            raise HTTPException(status_code=404, detail="Metadata file missing")
+        return FileResponse(
+            path, media_type="application/json", filename=item.metadata_filename
+        )
+
+    @app.get("/api/batches/{batch_id}/zip")
+    def download_batch_zip(batch_id: str, request: Request) -> FileResponse:
+        batch = _get_batch(batch_store_of(request), batch_id)
+        output_dir = Path(batch.output_dir).expanduser()
+        tmp_dir = settings.data_dir / "tmp"
+        tmp_dir.mkdir(parents=True, exist_ok=True)
+        zip_path = tmp_dir / f"batch-{batch.id}.zip"
+        with zipfile.ZipFile(zip_path, "w", zipfile.ZIP_DEFLATED) as archive:
+            for item in batch.items:
+                if item.status != "done":
+                    continue
+                for name in (item.audio_filename, item.metadata_filename):
+                    if not name:
+                        continue
+                    source = output_dir / name
+                    if source.is_file():
+                        archive.write(source, arcname=name)
+        stamp = batch.created_at.strftime("%Y%m%d-%H%M")
+        return FileResponse(
+            zip_path,
+            media_type="application/zip",
+            filename=f"backline-batch-{stamp}.zip",
+            background=BackgroundTask(zip_path.unlink, missing_ok=True),
+        )
 
     # -- audio ---------------------------------------------------------
     @app.get("/api/jobs/{job_id}/audio/{stem_name}")
@@ -311,6 +514,22 @@ def _get_job(store: JobStore, job_id: str) -> Job:
         return store.get(job_id)
     except JobNotFound:
         raise HTTPException(status_code=404, detail="Job not found") from None
+
+
+def _get_batch(store: BatchStore, batch_id: str) -> Batch:
+    try:
+        return store.get(batch_id)
+    except (JobNotFound, ValueError):
+        raise HTTPException(status_code=404, detail="Batch not found") from None
+
+
+def _batch_item(batch: Batch, index: int) -> BatchItem:
+    if index < 0 or index >= len(batch.items):
+        raise HTTPException(status_code=404, detail="Batch item not found")
+    item = batch.items[index]
+    if item.status != "done":
+        raise HTTPException(status_code=409, detail="Batch item is not ready")
+    return item
 
 
 app = create_app()

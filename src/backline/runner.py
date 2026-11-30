@@ -48,27 +48,30 @@ class JobRunner:
     # -- internals -----------------------------------------------------
     def _run(self, job_id: str) -> None:
         try:
-            job = self.store.get(job_id)
-        except JobNotFound:
-            return
+            try:
+                job = self.store.get(job_id)
+            except JobNotFound:
+                return
+
+            device = resolve_device(self.settings.device)
+            try:
+                self._separate(job, device)
+            except Exception as exc:
+                if device == "mps":
+                    logger.warning("MPS separation failed, retrying on CPU: %s", exc)
+                    self._set_stage(job, "Apple GPU failed, retrying on CPU")
+                    try:
+                        self._separate(job, "cpu")
+                        return
+                    except Exception as exc2:
+                        self._fail(job, exc2)
+                        return
+                self._fail(job, exc)
         finally:
+            # Keep the id reserved for the whole run so a concurrent submit()
+            # cannot queue the same job twice.
             with self._lock:
                 self._queued.discard(job_id)
-
-        device = resolve_device(self.settings.device)
-        try:
-            self._separate(job, device)
-        except Exception as exc:
-            if device == "mps":
-                logger.warning("MPS separation failed, retrying on CPU: %s", exc)
-                self._set_stage(job, "Apple GPU failed, retrying on CPU")
-                try:
-                    self._separate(job, "cpu")
-                    return
-                except Exception as exc2:
-                    self._fail(job, exc2)
-                    return
-            self._fail(job, exc)
 
     def _separate(self, job: Job, device: str) -> None:
         spec = get_model_spec(job.model)

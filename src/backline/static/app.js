@@ -53,6 +53,17 @@ const el = {
   exportStatus: $("#export-status"),
   songbookTiming: $("#songbook-timing"),
   exports: $("#exports"),
+  batchDropzone: $("#batch-dropzone"),
+  batchFileInput: $("#batch-file-input"),
+  batchFiles: $("#batch-files"),
+  batchPreset: $("#batch-preset"),
+  batchCustom: $("#batch-custom"),
+  batchFormat: $("#batch-format"),
+  batchNormalize: $("#batch-normalize"),
+  batchOutput: $("#batch-output"),
+  btnBatch: $("#btn-batch"),
+  batchStatus: $("#batch-status"),
+  batchList: $("#batch-list"),
   toast: $("#toast"),
 };
 
@@ -74,6 +85,13 @@ const state = {
   exporting: false,
   renderedStemsFor: null,
   renderedExportsFor: null,
+  batchFiles: [],
+  batchId: null,
+  batchPoll: 0,
+  batchVolumes: {},
+  batchMuted: new Set(),
+  batchRunning: false,
+  batch: null,
 };
 
 /* ------------------------------------------------------------------ */
@@ -783,6 +801,165 @@ async function renderExport() {
 }
 
 /* ------------------------------------------------------------------ */
+/* Batch queue                                                         */
+/* ------------------------------------------------------------------ */
+
+function titleCase(name) {
+  return name.charAt(0).toUpperCase() + name.slice(1);
+}
+
+function addBatchFiles(files) {
+  for (const file of files || []) {
+    if (!file) continue;
+    if (state.batchFiles.some((f) => f.name === file.name && f.size === file.size)) continue;
+    state.batchFiles.push(file);
+  }
+  renderBatchFiles();
+}
+
+function renderBatchFiles() {
+  el.batchFiles.innerHTML = "";
+  state.batchFiles.forEach((file, index) => {
+    const row = document.createElement("div");
+    row.className = "batch-file";
+    row.innerHTML = `<span class="name">${escapeHtml(file.name)}</span><button type="button" class="ghost tiny" aria-label="Remove ${escapeHtml(file.name)}">×</button>`;
+    row.querySelector("button").addEventListener("click", () => {
+      state.batchFiles.splice(index, 1);
+      renderBatchFiles();
+    });
+    el.batchFiles.append(row);
+  });
+  el.btnBatch.disabled = state.batchRunning || state.batchFiles.length === 0;
+  if (state.batchFiles.length) {
+    el.batchStatus.textContent = `${state.batchFiles.length} song${state.batchFiles.length === 1 ? "" : "s"} ready`;
+  }
+}
+
+function buildBatchCustom() {
+  const model = state.models.find((m) => m.key === el.modelSelect.value);
+  const stems = model ? model.stems : [];
+  state.batchVolumes = {};
+  state.batchMuted = new Set();
+  el.batchCustom.innerHTML = "";
+  for (const name of stems) {
+    state.batchVolumes[name] = 1;
+    const row = document.createElement("div");
+    row.className = "batch-custom-row";
+    row.dataset.stem = name;
+    row.innerHTML = `
+      <label class="batch-custom-name"><input type="checkbox" class="batch-mute" /> ${escapeHtml(titleCase(name))}</label>
+      <input class="batch-vol" type="range" min="0" max="150" value="100" aria-label="${escapeHtml(name)} volume" />`;
+    row.querySelector(".batch-mute").addEventListener("change", (event) => {
+      if (event.target.checked) state.batchMuted.add(name);
+      else state.batchMuted.delete(name);
+    });
+    row.querySelector(".batch-vol").addEventListener("input", (event) => {
+      state.batchVolumes[name] = Number(event.target.value) / 100;
+    });
+    el.batchCustom.append(row);
+  }
+}
+
+function updateBatchPresetUI() {
+  const custom = el.batchPreset.value === "custom";
+  el.batchCustom.classList.toggle("hidden", !custom);
+  if (custom && !el.batchCustom.children.length) buildBatchCustom();
+}
+
+async function startBatch() {
+  if (state.batchRunning || !state.batchFiles.length) return;
+  state.batchRunning = true;
+  el.btnBatch.disabled = true;
+  el.batchStatus.textContent = `Uploading ${state.batchFiles.length} song${state.batchFiles.length === 1 ? "" : "s"}…`;
+
+  const custom = el.batchPreset.value === "custom";
+  const form = new FormData();
+  for (const file of state.batchFiles) form.append("files", file);
+  form.append("model", el.modelSelect.value);
+  form.append("preset", el.batchPreset.value);
+  form.append("gains", JSON.stringify(custom ? state.batchVolumes : {}));
+  form.append("muted", JSON.stringify(custom ? Array.from(state.batchMuted) : []));
+  form.append("format", el.batchFormat.value);
+  form.append("normalize", el.batchNormalize.checked ? "true" : "false");
+  form.append("output_dir", el.batchOutput.value.trim());
+
+  try {
+    const batch = await api("/api/batches/upload", { method: "POST", body: form });
+    state.batchId = batch.id;
+    state.batchFiles = [];
+    renderBatchFiles();
+    renderBatch(batch);
+    await refreshLibrary();
+    pollBatch(batch.id);
+    toast("Batch queued");
+  } catch (err) {
+    el.batchStatus.textContent = "";
+    toast(err.message, true);
+  } finally {
+    state.batchRunning = false;
+    el.btnBatch.disabled = state.batchFiles.length === 0;
+  }
+}
+
+function pollBatch(batchId) {
+  const token = ++state.batchPoll;
+  const tick = async () => {
+    if (token !== state.batchPoll) return;
+    try {
+      const batch = await api(`/api/batches/${batchId}`);
+      if (token !== state.batchPoll) return;
+      renderBatch(batch);
+      await refreshLibrary();
+      if (batch.status === "done" || batch.status === "error") return;
+    } catch {
+      /* transient error, keep polling */
+    }
+    setTimeout(tick, 1500);
+  };
+  setTimeout(tick, 800);
+}
+
+function renderBatch(batch) {
+  state.batch = batch;
+  const done = batch.items.filter((item) => item.status === "done").length;
+  if (batch.status === "running" || batch.status === "queued") {
+    el.batchStatus.textContent = `Processing ${done}/${batch.items.length}…`;
+  } else if (batch.status === "done") {
+    el.batchStatus.textContent = `Batch finished · ${done} of ${batch.items.length} saved`;
+  } else {
+    el.batchStatus.textContent = batch.error || "Batch failed";
+  }
+
+  el.batchList.innerHTML = "";
+  batch.items.forEach((item, index) => {
+    const row = document.createElement("div");
+    row.className = `batch-item ${item.status}`;
+    let status = item.stage || item.status;
+    if (item.status === "separating") status = `Separating ${Math.round((item.progress || 0) * 100)}%`;
+    else if (item.status === "exporting") status = "Rendering mix…";
+    else if (item.status === "done") status = "Saved";
+    else if (item.status === "error") status = item.error || "Failed";
+
+    const links =
+      item.status === "done"
+        ? `<a href="/api/batches/${batch.id}/items/${index}/audio" download="${escapeHtml(item.audio_filename || "audio")}">Audio</a>
+           <a href="/api/batches/${batch.id}/items/${index}/metadata" download="${escapeHtml(item.metadata_filename || "songbook.json")}">Metadata</a>`
+        : "";
+    row.innerHTML = `<span class="name">${escapeHtml(item.title)}</span><span class="status">${escapeHtml(status)}</span>${links}`;
+    el.batchList.append(row);
+  });
+
+  if (batch.status === "done" && done > 0) {
+    const zip = document.createElement("a");
+    zip.className = "batch-zip";
+    zip.href = `/api/batches/${batch.id}/zip`;
+    zip.download = "backline-batch.zip";
+    zip.textContent = "Download all (.zip)";
+    el.batchList.append(zip);
+  }
+}
+
+/* ------------------------------------------------------------------ */
 /* Upload                                                              */
 /* ------------------------------------------------------------------ */
 
@@ -911,6 +1088,8 @@ function applyPreset(preset) {
   const names = state.job.stems.map((s) => s.name);
   if (preset === "instrumental") {
     state.muted = new Set(names.filter((n) => n === "vocals"));
+  } else if (preset === "instrumental-guitar") {
+    state.muted = new Set(names.filter((n) => n === "vocals" || n === "guitar"));
   } else if (preset === "rhythm") {
     const keep = new Set(["drums", "bass"]);
     state.muted = new Set(names.filter((n) => !keep.has(n)));
@@ -958,7 +1137,39 @@ function bindEvents() {
     if (file) uploadFile(file);
   });
 
-  el.modelSelect.addEventListener("change", updateModelDescription);
+  el.batchDropzone.addEventListener("click", () => el.batchFileInput.click());
+  el.batchDropzone.addEventListener("keydown", (event) => {
+    if (event.key === "Enter" || event.key === " ") {
+      event.preventDefault();
+      el.batchFileInput.click();
+    }
+  });
+  el.batchFileInput.addEventListener("change", () => {
+    addBatchFiles(el.batchFileInput.files);
+    el.batchFileInput.value = "";
+  });
+  for (const type of ["dragenter", "dragover"]) {
+    el.batchDropzone.addEventListener(type, (event) => {
+      event.preventDefault();
+      el.batchDropzone.classList.add("dragover");
+    });
+  }
+  for (const type of ["dragleave", "drop"]) {
+    el.batchDropzone.addEventListener(type, (event) => {
+      event.preventDefault();
+      el.batchDropzone.classList.remove("dragover");
+    });
+  }
+  el.batchDropzone.addEventListener("drop", (event) => {
+    addBatchFiles(event.dataTransfer?.files);
+  });
+  el.batchPreset.addEventListener("change", updateBatchPresetUI);
+  el.btnBatch.addEventListener("click", startBatch);
+
+  el.modelSelect.addEventListener("change", () => {
+    updateModelDescription();
+    if (el.batchPreset.value === "custom") buildBatchCustom();
+  });
   el.play.addEventListener("click", togglePlay);
   el.masterVolume.addEventListener("input", () => {
     state.master = Number(el.masterVolume.value) / 100;
@@ -1081,6 +1292,26 @@ async function boot() {
     populateModels(models, health.default_model);
   } catch (err) {
     toast(`Cannot reach the Backline server: ${err.message}`, true);
+  }
+
+  try {
+    const defaults = await api("/api/batches/defaults");
+    if (defaults.output_dir && !el.batchOutput.value) el.batchOutput.value = defaults.output_dir;
+    if (Array.isArray(defaults.presets) && defaults.presets.length) {
+      el.batchPreset.innerHTML = "";
+      for (const preset of defaults.presets) {
+        const option = document.createElement("option");
+        option.value = preset.key;
+        option.textContent = preset.label;
+        el.batchPreset.append(option);
+      }
+      const custom = document.createElement("option");
+      custom.value = "custom";
+      custom.textContent = "Custom levels…";
+      el.batchPreset.append(custom);
+    }
+  } catch {
+    /* defaults are optional; the static options still work */
   }
 
   try {

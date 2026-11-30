@@ -6,6 +6,8 @@ from typing import Literal
 from pydantic import BaseModel, Field
 
 JobStatus = Literal["queued", "separating", "ready", "error"]
+BatchStatus = Literal["queued", "running", "done", "error"]
+BatchItemStatus = Literal["queued", "separating", "exporting", "done", "error"]
 
 
 def utcnow() -> datetime:
@@ -66,6 +68,53 @@ class ExportRequest(BaseModel):
     muted: list[str] = Field(default_factory=list)
     format: Literal["wav", "mp3"] = "wav"
     normalize: bool = True
+
+
+class BatchItem(BaseModel):
+    job_id: str
+    title: str
+    status: BatchItemStatus = "queued"
+    stage: str = "Queued"
+    progress: float = 0.0
+    error: str | None = None
+    audio_filename: str | None = None
+    metadata_filename: str | None = None
+    size_bytes: int | None = None
+
+
+class Batch(BaseModel):
+    id: str
+    status: BatchStatus = "queued"
+    created_at: datetime = Field(default_factory=utcnow)
+    model: str | None = None
+    preset: str = "instrumental"
+    gains: dict[str, float] = Field(default_factory=dict)
+    muted: list[str] = Field(default_factory=list)
+    format: Literal["wav", "mp3"] = "wav"
+    normalize: bool = True
+    output_dir: str
+    items: list[BatchItem] = Field(default_factory=list)
+    error: str | None = None
+
+
+class BatchRequest(BaseModel):
+    job_ids: list[str]
+    preset: str = "instrumental"
+    gains: dict[str, float] = Field(default_factory=dict)
+    muted: list[str] = Field(default_factory=list)
+    format: Literal["wav", "mp3"] = "wav"
+    normalize: bool = True
+    output_dir: str = ""
+
+
+class PresetInfo(BaseModel):
+    key: str
+    label: str
+
+
+class BatchDefaults(BaseModel):
+    output_dir: str
+    presets: list[PresetInfo]
 
 
 class ModelInfo(BaseModel):

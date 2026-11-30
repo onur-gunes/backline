@@ -61,6 +61,49 @@
           </div>
         </section>
 
+        <section class="panel batch-panel">
+          <h2>Batch queue</h2>
+          <div id="batch-dropzone" class="dropzone compact" tabindex="0" role="button" aria-label="Add songs to a batch">
+            <input id="batch-file-input" type="file" multiple accept=".mp3,.wav,.flac,.ogg,.oga,.opus,.m4a,.aac,.aiff,.aif,.wma,audio/*" hidden />
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M12 16V4m0 0L7 9m5-5 5 5" />
+              <path d="M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3" />
+            </svg>
+            <p><strong>Drop songs for a batch</strong><br /><span>or click to browse</span></p>
+            <p class="hint">One mix · processed one by one</p>
+          </div>
+          <div id="batch-files" class="batch-files"></div>
+
+          <label class="field" for="batch-preset">Mix for every song</label>
+          <select id="batch-preset">
+            <option value="instrumental">Remove vocals</option>
+            <option value="no-vocals-guitar">Remove vocals + guitar</option>
+            <option value="rhythm">Drums + bass</option>
+            <option value="all">Full mix</option>
+            <option value="custom">Custom levels…</option>
+          </select>
+          <div id="batch-custom" class="batch-custom hidden"></div>
+
+          <div class="batch-options">
+            <div class="batch-option">
+              <label class="field" for="batch-format">Format</label>
+              <select id="batch-format">
+                <option value="wav">WAV · 24-bit</option>
+                <option value="mp3">MP3 · 320k</option>
+              </select>
+            </div>
+            <label class="check"><input type="checkbox" id="batch-normalize" checked /> Normalize</label>
+          </div>
+
+          <label class="field" for="batch-output">Save mixes to folder</label>
+          <input id="batch-output" class="text-input" type="text" placeholder="~/Music/Backline" />
+          <p class="hint">Folder on the machine running Backline. A ZIP download is also available.</p>
+
+          <button id="btn-batch" class="primary batch-start" disabled>Start batch</button>
+          <p id="batch-status" class="hint" aria-live="polite"></p>
+          <div id="batch-list" class="batch-list"></div>
+        </section>
+
         <section class="panel library-panel">
           <h2>Library <span id="job-count" class="count"></span></h2>
           <div id="job-list" class="job-list"></div>
@@ -148,6 +191,7 @@
               <div class="quick">
                 <span>Quick mixes</span>
                 <button data-preset="instrumental" class="chip">Remove vocals</button>
+                <button data-preset="instrumental-guitar" class="chip">Remove vocals + guitar</button>
                 <button data-preset="rhythm" class="chip">Drums + bass</button>
                 <button data-preset="reset" class="chip">Reset</button>
               </div>

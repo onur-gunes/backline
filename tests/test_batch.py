@@ -1,0 +1,153 @@
+from __future__ import annotations
+
+import time
+
+import numpy as np
+import soundfile as sf
+
+from backline.batch import resolve_mix
+from backline.schemas import StemInfo, VocalSpanInfo
+
+SIX_STEMS = ("vocals", "drums", "bass", "other", "guitar", "piano")
+FOUR_STEMS = ("vocals", "drums", "bass", "other")
+
+
+def make_ready_job(store, title: str, stems=FOUR_STEMS):
+    job = store.create(title, "htdemucs", ".wav")
+    rate = 44100
+    frames = rate  # one second keeps rendering fast
+    infos = []
+    for name in stems:
+        path = store.stems_dir(job.id) / f"{name}.wav"
+        sf.write(path, np.full((frames, 2), 0.1, dtype=np.float32), rate)
+        infos.append(
+            StemInfo(
+                name=name,
+                label=name.title(),
+                file=f"stems/{name}.wav",
+                peak_db=-20.0,
+                rms_db=-20.0,
+            )
+        )
+    job.status = "ready"
+    job.duration = 1.0
+    job.sample_rate = rate
+    job.stems = infos
+    job.vocal_span = VocalSpanInfo(start=0.1, end=0.9, confidence=1.0)
+    store.save(job)
+    return job
+
+
+def wait_for_batch(client, batch_id: str, timeout: float = 10.0) -> dict:
+    deadline = time.time() + timeout
+    while time.time() < deadline:
+        batch = client.get(f"/api/batches/{batch_id}").json()
+        if batch["status"] in ("done", "error"):
+            return batch
+        time.sleep(0.05)
+    raise AssertionError(f"batch {batch_id} did not finish")
+
+
+def test_resolve_mix_presets():
+    assert resolve_mix("instrumental", SIX_STEMS) == ({}, ["vocals"])
+    assert resolve_mix("no-vocals-guitar", SIX_STEMS) == (
+        {},
+        ["vocals", "guitar"],
+    )
+    # Four-stem models simply have no guitar stem to drop.
+    assert resolve_mix("no-vocals-guitar", FOUR_STEMS) == ({}, ["vocals"])
+    assert resolve_mix("rhythm", SIX_STEMS) == (
+        {},
+        ["vocals", "other", "guitar", "piano"],
+    )
+    assert resolve_mix("all", FOUR_STEMS) == ({}, [])
+
+
+def test_resolve_mix_custom_levels():
+    gains, muted = resolve_mix(
+        "custom",
+        FOUR_STEMS,
+        gains={"drums": 0.5, "vocals": 0.2, "bogus": 3.0},
+        muted=["vocals"],
+    )
+    assert gains == {"drums": 0.5, "vocals": 0.2}
+    assert muted == ["vocals"]
+
+
+def test_resolve_mix_rejects_all_muted():
+    try:
+        resolve_mix("custom", ["vocals", "drums"], muted=["vocals", "drums"])
+    except ValueError as exc:
+        assert "mutes every stem" in str(exc)
+    else:  # pragma: no cover
+        raise AssertionError("expected ValueError")
+
+
+def test_batch_defaults(client):
+    body = client.get("/api/batches/defaults").json()
+    assert body["output_dir"].endswith("batch")
+    keys = {preset["key"] for preset in body["presets"]}
+    assert {"instrumental", "no-vocals-guitar", "rhythm", "all"} <= keys
+
+
+def test_batch_exports_audio_and_metadata(client, tmp_path):
+    store = client.app.state.store
+    output_dir = tmp_path / "batch-out"
+    first = make_ready_job(store, "First Song")
+    second = make_ready_job(store, "Second Song")
+
+    response = client.post(
+        "/api/batches",
+        json={
+            "job_ids": [first.id, second.id],
+            "preset": "instrumental",
+            "format": "wav",
+            "output_dir": str(output_dir),
+        },
+    )
+    assert response.status_code == 201
+    batch = wait_for_batch(client, response.json()["id"])
+
+    assert batch["status"] == "done"
+    assert [item["status"] for item in batch["items"]] == ["done", "done"]
+    assert batch["items"][0]["audio_filename"].endswith(".wav")
+    assert batch["items"][0]["metadata_filename"].endswith(".json")
+
+    saved = sorted(path.name for path in output_dir.iterdir())
+    assert len(saved) == 4
+    assert any(name.startswith("First Song - backing") for name in saved)
+    assert any(name.startswith("First Song - songbook") for name in saved)
+
+    audio = client.get(f"/api/batches/{batch['id']}/items/0/audio")
+    assert audio.status_code == 200
+    assert audio.headers["content-type"].startswith("audio/")
+
+    metadata = client.get(f"/api/batches/{batch['id']}/items/0/metadata")
+    assert metadata.status_code == 200
+    body = metadata.json()
+    assert body["format"] == "backline.songbook"
+    assert body["title"] == "First Song"
+    assert body["audio"] == batch["items"][0]["audio_filename"]
+
+    archive = client.get(f"/api/batches/{batch['id']}/zip")
+    assert archive.status_code == 200
+    assert archive.headers["content-type"] == "application/zip"
+
+
+def test_batch_rejects_unsupported_upload(client):
+    response = client.post(
+        "/api/batches/upload",
+        files=[("files", ("notes.txt", b"hello", "text/plain"))],
+        data={"preset": "instrumental"},
+    )
+    assert response.status_code == 415
+
+
+def test_batch_requires_jobs(client):
+    response = client.post("/api/batches", json={"job_ids": []})
+    assert response.status_code == 400
+
+
+def test_unknown_batch(client):
+    response = client.get("/api/batches/" + "f" * 32)
+    assert response.status_code == 404

@@ -131,6 +131,35 @@ Load the audio and the JSON together in Songbook's **Backing track** block.
 Songbook uses `vocalStart` to wait for the vocal entry and `duration` to time
 the scroll; the audio itself can have the vocals muted.
 
+## Batch processing
+
+The **Batch queue** panel processes many songs one at a time with a single
+mix, then saves each backing track and its Songbook metadata into a folder.
+
+1. Drop several songs onto the batch dropzone (or click to browse).
+2. Pick one quick mix — **Remove vocals**, **Remove vocals + guitar**,
+   **Drums + bass** or **Full mix** — or **Custom levels…** to set a volume
+   and mute for every stem. The same mix is applied to every song.
+3. Choose WAV or MP3 and whether to normalize.
+4. Set **Save mixes to folder** to a folder on the machine running Backline
+   (default `./data/batch`, or set `BACKLINE_BATCH_DIR`).
+5. Press **Start batch**.
+
+Backline separates each song in the existing single-worker queue, renders the
+chosen mix, and writes two files per song:
+
+- `<title> - backing.<wav|mp3>`
+- `<title> - songbook.json`
+
+The metadata's `audio` field points at the saved audio filename, so the pair
+can be loaded straight into Songbook. Each finished item has **Audio** and
+**Metadata** links, and **Download all (.zip)** pulls the whole batch to the
+device you are browsing from.
+
+Batches run one at a time and survive a server restart: unfinished batches are
+requeued on startup. The **Remove vocals + guitar** mix is also available on
+the single-song mixer.
+
 ## Models
 
 | Model | Stems | Notes |
@@ -150,6 +179,7 @@ Environment variables:
 | `BACKLINE_HOST` | `127.0.0.1` | Bind address; use `0.0.0.0` (or `--lan`) for phones |
 | `BACKLINE_PORT` | `8765` | Port |
 | `BACKLINE_DATA_DIR` | `./data` | Where uploads, stems and exports live |
+| `BACKLINE_BATCH_DIR` | `./data/batch` | Default output folder for batch mixes |
 | `BACKLINE_DEVICE` | auto | `cpu`, `mps` or `cuda` |
 | `BACKLINE_MODEL` | `htdemucs_6s` | Default model for new jobs |
 | `BACKLINE_SSL_CERTFILE` | — | TLS certificate (PEM); enables HTTPS |

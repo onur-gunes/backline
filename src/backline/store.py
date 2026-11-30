@@ -8,7 +8,7 @@ import threading
 import uuid
 from pathlib import Path
 
-from .schemas import Job, utcnow
+from .schemas import Batch, Job, utcnow
 
 JOB_ID_RE = re.compile(r"^[a-f0-9]{32}$")
 
@@ -116,3 +116,58 @@ class JobStore:
             return json.loads(path.read_text(encoding="utf-8"))
         except json.JSONDecodeError:
             return {}
+
+
+class BatchStore:
+    """Filesystem-backed batch store: one JSON file per batch."""
+
+    def __init__(self, root: Path):
+        self.root = Path(root)
+        self.root.mkdir(parents=True, exist_ok=True)
+        self._lock = threading.RLock()
+
+    def _path(self, batch_id: str) -> Path:
+        if not JOB_ID_RE.match(batch_id):
+            raise JobNotFound(batch_id)
+        return self.root / f"{batch_id}.json"
+
+    def save(self, batch: Batch) -> None:
+        with self._lock:
+            target = self._path(batch.id)
+            tmp = target.with_name(f".{target.name}.{uuid.uuid4().hex}.tmp")
+            tmp.write_text(batch.model_dump_json(indent=2), encoding="utf-8")
+            os.replace(tmp, target)
+
+    def get(self, batch_id: str) -> Batch:
+        with self._lock:
+            path = self._path(batch_id)
+            if not path.is_file():
+                raise JobNotFound(batch_id)
+            return Batch.model_validate_json(path.read_text(encoding="utf-8"))
+
+    def maybe_get(self, batch_id: str) -> Batch | None:
+        try:
+            return self.get(batch_id)
+        except (JobNotFound, ValueError):
+            return None
+
+    def list(self) -> list[Batch]:
+        with self._lock:
+            batches: list[Batch] = []
+            for entry in self.root.glob("*.json"):
+                if not JOB_ID_RE.match(entry.stem):
+                    continue
+                try:
+                    batches.append(Batch.model_validate_json(entry.read_text(encoding="utf-8")))
+                except (ValueError, OSError):
+                    continue
+            batches.sort(key=lambda batch: batch.created_at, reverse=True)
+            return batches
+
+    def delete(self, batch_id: str) -> bool:
+        with self._lock:
+            path = self._path(batch_id)
+            if not path.is_file():
+                return False
+            path.unlink()
+            return True

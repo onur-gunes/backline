@@ -94,16 +94,19 @@ app will only reach the server while the reverse tunnel is active.
 ## Songbook metadata
 
 Each render writes two files: the audio (for example
-`Harbour Lights - backing.mp3`) and a sidecar with the same stem name and a
-`.json` extension (for example `backing-20261129-185804-1ab1e9.json`). The
-download list shows a **Metadata** link next to the audio.
+`Harbour Lights - backing (Remove vocals).mp3`) and a sidecar with the same
+title and mix (for example `Harbour Lights - songbook (Remove vocals).json`).
+`<mix>` is the quick mix you used (`Full mix`, `Remove vocals`,
+`Remove vocals and guitar`, `Remove guitar`, `Drums and bass`) or `Custom mix`
+when a level was changed by hand. The download list shows a **Metadata** link
+next to the audio, and the sidecar's `audio` field names the downloadable file.
 
 ```json
 {
   "format": "backline.songbook",
   "version": 1,
   "title": "Harbour Lights",
-  "audio": "backing-20261129-185804-1ab1e9.mp3",
+  "audio": "Harbour Lights - backing (Remove vocals).mp3",
   "duration": 213.456,
   "vocalStart": 8.213,
   "vocalEnd": 205.32,

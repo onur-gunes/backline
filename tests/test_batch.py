@@ -5,7 +5,7 @@ import time
 import numpy as np
 import soundfile as sf
 
-from backline.batch import mix_label, resolve_mix
+from backline.batch import describe_mix, mix_label, resolve_mix
 from backline.schemas import StemInfo, VocalSpanInfo
 
 SIX_STEMS = ("vocals", "drums", "bass", "other", "guitar", "piano")
@@ -73,6 +73,21 @@ def test_mix_labels():
     assert mix_label("all") == "Full mix"
     assert mix_label("custom") == "Custom mix"
     assert mix_label("nonsense") == "Custom mix"
+
+
+def test_describe_mix_from_levels():
+    assert describe_mix({}, [], SIX_STEMS) == "Full mix"
+    assert describe_mix({}, ["vocals"], SIX_STEMS) == "Remove vocals"
+    assert describe_mix({}, ["vocals", "guitar"], SIX_STEMS) == (
+        "Remove vocals and guitar"
+    )
+    assert describe_mix({}, ["guitar"], SIX_STEMS) == "Remove guitar"
+    assert describe_mix({}, ["vocals", "other", "guitar", "piano"], SIX_STEMS) == (
+        "Drums and bass"
+    )
+    # A hand-tweaked level is no longer the preset it resembles.
+    assert describe_mix({"drums": 0.5}, [], SIX_STEMS) == "Custom mix"
+    assert describe_mix({"drums": 1.0}, ["vocals"], SIX_STEMS) == "Remove vocals"
 
 
 def test_resolve_mix_custom_levels():

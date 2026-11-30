@@ -45,6 +45,34 @@ def mix_label(preset: str | None) -> str:
     return PRESETS[preset]["label"].replace("+", "and")
 
 
+def describe_mix(
+    gains: Mapping[str, float] | None,
+    muted: Iterable[str] | None,
+    stems: Iterable[str],
+) -> str:
+    """Name the mix behind explicit levels, reusing a preset label when it matches.
+
+    The single-song mixer sends raw gains and mutes rather than a preset key, so
+    an export is labelled after the preset whose stem selection it reproduces,
+    or "Custom mix" when a level was changed by hand.
+    """
+    names = list(dict.fromkeys(stems))
+    muted_set = {name for name in (muted or []) if name in names}
+    adjusted = any(
+        name in names and abs(float(value) - 1.0) > 1e-6
+        for name, value in (gains or {}).items()
+    )
+    if not adjusted:
+        for key, spec in PRESETS.items():
+            if spec.get("keep"):
+                expected = {name for name in names if name not in spec["keep"]}
+            else:
+                expected = {name for name in spec.get("muted", []) if name in names}
+            if expected == muted_set:
+                return mix_label(key)
+    return "Custom mix"
+
+
 def resolve_mix(
     preset: str | None,
     stems: Iterable[str],

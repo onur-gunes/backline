@@ -15,7 +15,7 @@ from starlette.background import BackgroundTask
 
 from . import __version__
 from . import mixer
-from .batch import CUSTOM_PRESET, PRESETS, BatchRunner
+from .batch import CUSTOM_PRESET, PRESETS, BatchRunner, describe_mix
 from .config import Settings
 from .runner import JobRunner
 from .schemas import (
@@ -417,6 +417,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         if set(muted) >= valid:
             raise HTTPException(status_code=400, detail="Unmute at least one stem")
 
+        label = describe_mix(gains, muted, valid)
+
         try:
             path, metadata_path = runner_of(request).prepare_export(
                 job, gains, muted, payload.format, payload.normalize
@@ -429,15 +431,26 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         export = ExportInfo(
             id=path.stem,
             file=f"exports/{path.name}",
-            filename=f"{mixer.safe_filename(job.title)}.{payload.format}",
+            filename=f"{mixer.safe_filename(job.title, f'backing ({label})')}.{payload.format}",
             format=payload.format,
             created_at=utcnow(),
             size_bytes=path.stat().st_size,
             muted=muted,
             gains={name: round(gain, 3) for name, gain in gains.items()},
             metadata_file=f"exports/{metadata_path.name}",
-            metadata_filename=f"{mixer.safe_filename(job.title, 'songbook')}.json",
+            metadata_filename=f"{mixer.safe_filename(job.title, f'songbook ({label})')}.json",
         )
+        # The sidecar travels with the downloadable audio, so point it at the
+        # name Songbook will see rather than the internal render filename.
+        try:
+            metadata_data = json.loads(metadata_path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            pass
+        else:
+            metadata_data["audio"] = export.filename
+            metadata_path.write_text(
+                json.dumps(metadata_data, indent=2) + "\n", encoding="utf-8"
+            )
         job = store.get(job_id)
         job.exports.insert(0, export)
         store.save(job)

@@ -83,7 +83,8 @@ def test_export_writes_songbook_metadata(client):
     assert response.status_code == 201
     export = response.json()
     assert export["metadata_file"].endswith(".json")
-    assert export["metadata_filename"] == "Harbour Lights - songbook.json"
+    assert export["metadata_filename"] == "Harbour Lights - songbook (Remove vocals).json"
+    assert export["filename"] == "Harbour Lights - backing (Remove vocals).wav"
 
     metadata = client.get(
         f"/api/jobs/{job.id}/exports/{export['id']}/metadata"
@@ -91,6 +92,7 @@ def test_export_writes_songbook_metadata(client):
     assert metadata.status_code == 200
     body = metadata.json()
     assert body["format"] == "backline.songbook"
+    assert body["audio"] == export["filename"]
     assert body["duration"] == pytest.approx(2.0, abs=0.01)
     assert body["vocalStart"] == 0.5
     assert body["vocalEnd"] == 1.5

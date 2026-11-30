@@ -98,7 +98,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     def batch_runner_of(request: Request) -> BatchRunner:
         return request.app.state.batch_runner
 
-    async def save_upload(file: UploadFile, model: str, store: JobStore) -> Job:
+    async def save_upload(
+        file: UploadFile, model: str, store: JobStore, ephemeral: bool = False
+    ) -> Job:
         """Validate, stream and register one uploaded source file."""
         filename = file.filename or "upload"
         suffix = Path(filename).suffix.lower()
@@ -131,6 +133,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         job.duration = duration
         job.sample_rate = sample_rate
         job.stage = "Queued"
+        job.ephemeral = ephemeral
         store.save(job)
         return job
 
@@ -188,7 +191,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     # -- jobs ----------------------------------------------------------
     @app.get("/api/jobs", response_model=list[Job])
     def list_jobs(request: Request) -> list[Job]:
-        return store_of(request).list()
+        return [job for job in store_of(request).list() if not job.ephemeral]
 
     @app.get("/api/jobs/{job_id}", response_model=Job)
     def get_job(job_id: str, request: Request) -> Job:
@@ -288,7 +291,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         jobs: list[Job] = []
         try:
             for file in files:
-                jobs.append(await save_upload(file, model, store))
+                jobs.append(await save_upload(file, model, store, ephemeral=True))
         except BaseException:
             for job in jobs:
                 store.delete(job.id)

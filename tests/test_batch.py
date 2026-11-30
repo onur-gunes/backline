@@ -151,6 +151,9 @@ def test_batch_exports_audio_and_metadata(client, tmp_path):
         "First Song - backing (Remove vocals).wav",
         "First Song - songbook (Remove vocals).json",
     ]
+    # Library jobs queued into a batch are not touched.
+    assert store.maybe_get(first.id) is not None
+    assert store.maybe_get(second.id) is not None
 
     audio = client.get(f"/api/batches/{batch['id']}/items/0/audio")
     assert audio.status_code == 200
@@ -170,6 +173,45 @@ def test_batch_exports_audio_and_metadata(client, tmp_path):
         names = set(zf.namelist())
     assert first_audio in names
     assert first_meta in names
+
+
+def test_batch_discards_ephemeral_jobs(client, tmp_path):
+    store = client.app.state.store
+    output_dir = tmp_path / "batch-out"
+    job = make_ready_job(store, "Temporary Song")
+    job.ephemeral = True
+    store.save(job)
+
+    response = client.post(
+        "/api/batches",
+        json={
+            "job_ids": [job.id],
+            "preset": "instrumental",
+            "format": "wav",
+            "output_dir": str(output_dir),
+        },
+    )
+    assert response.status_code == 201
+    batch = wait_for_batch(client, response.json()["id"])
+
+    assert batch["status"] == "done"
+    assert batch["items"][0]["status"] == "done"
+    assert store.maybe_get(job.id) is None
+    files = sorted(path.name for path in (output_dir / "Temporary Song").iterdir())
+    assert files == [
+        "Temporary Song - backing (Remove vocals).wav",
+        "Temporary Song - songbook (Remove vocals).json",
+    ]
+
+
+def test_ephemeral_jobs_hidden_from_library(client):
+    store = client.app.state.store
+    job = make_ready_job(store, "Hidden Song")
+    job.ephemeral = True
+    store.save(job)
+
+    jobs = client.get("/api/jobs").json()
+    assert job.id not in [item["id"] for item in jobs]
 
 
 def test_batch_rejects_unsupported_upload(client):

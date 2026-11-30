@@ -61,6 +61,9 @@ class Job(BaseModel):
     vocal_span: VocalSpanInfo | None = None
     stems: list[StemInfo] = Field(default_factory=list)
     exports: list[ExportInfo] = Field(default_factory=list)
+    # Batch uploads are temporary: the source and stems are deleted once the
+    # mix has been saved to the batch output folder.
+    ephemeral: bool = False
 
 
 class ExportRequest(BaseModel):

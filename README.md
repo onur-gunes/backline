@@ -159,6 +159,11 @@ chosen mix, and writes one folder per song with two files:
 `Custom mix`. If a song title is already used in the output folder, the new
 folder gets a ` (2)` suffix, so several mixes of the same song stay separate.
 
+Songs uploaded through the batch panel are temporary: Backline keeps the
+source and separated stems only while it renders the mix, then deletes them.
+Only the per-song folder with the backing track and metadata remains. Songs
+already in your library are left alone when you queue them by id.
+
 The metadata's `audio` field points at the saved audio filename, so the pair
 can be loaded straight into Songbook. Each finished item has **Audio** and
 **Metadata** links, and **Download all (.zip)** pulls the whole batch to the

@@ -206,6 +206,7 @@ class BatchRunner:
                 return
         if job.status != "ready":
             self._fail_item(batch, item, job.error or "Separation failed")
+            self._discard_job(job)
             return
 
         item.status = "exporting"
@@ -250,8 +251,19 @@ class BatchRunner:
             item.size_bytes = audio_target.stat().st_size
         except Exception as exc:
             self._fail_item(batch, item, f"{type(exc).__name__}: {exc}")
+            self._discard_job(job)
             return
         self.batch_store.save(batch)
+        self._discard_job(job)
+
+    def _discard_job(self, job: Job) -> None:
+        """Remove a temporary batch upload once its mix has been saved."""
+        if not job.ephemeral:
+            return
+        try:
+            self.job_store.delete(job.id)
+        except Exception as exc:  # pragma: no cover - defensive
+            logger.warning("Could not remove temporary job %s: %s", job.id, exc)
 
     def _wait_for_job(self, batch: Batch, item) -> Job | None:
         while not self._stop.is_set():

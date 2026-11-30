@@ -37,6 +37,13 @@ def preset_keys() -> list[str]:
     return list(PRESETS)
 
 
+def mix_label(preset: str | None) -> str:
+    """Filename-friendly name for the mix used by a batch."""
+    if preset == CUSTOM_PRESET or preset not in PRESETS:
+        return "Custom mix"
+    return PRESETS[preset]["label"].replace("+", "and")
+
+
 def resolve_mix(
     preset: str | None,
     stems: Iterable[str],
@@ -170,11 +177,16 @@ class BatchRunner:
             audio, metadata = self.job_runner.prepare_export(
                 job, gains, muted, batch.format, batch.normalize
             )
+            label = mix_label(batch.preset)
             audio_target = _unique_path(
-                output_dir, mixer.safe_filename(job.title), audio.suffix
+                output_dir,
+                mixer.safe_filename(job.title, f"backing ({label})"),
+                audio.suffix,
             )
             metadata_target = _unique_path(
-                output_dir, mixer.safe_filename(job.title, "songbook"), ".json"
+                output_dir,
+                mixer.safe_filename(job.title, f"songbook ({label})"),
+                ".json",
             )
             shutil.copy2(audio, audio_target)
             # Point the sidecar at the name it will actually have in the folder,

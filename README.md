@@ -148,8 +148,12 @@ mix, then saves each backing track and its Songbook metadata into a folder.
 Backline separates each song in the existing single-worker queue, renders the
 chosen mix, and writes two files per song:
 
-- `<title> - backing.<wav|mp3>`
-- `<title> - songbook.json`
+- `<title> - backing (<mix>).<wav|mp3>`
+- `<title> - songbook (<mix>).json`
+
+`<mix>` is the chosen preset name (for example `Remove vocals and guitar`) or
+`Custom mix`, so several mixes of the same song can live in one folder without
+colliding.
 
 The metadata's `audio` field points at the saved audio filename, so the pair
 can be loaded straight into Songbook. Each finished item has **Audio** and

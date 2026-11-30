@@ -5,7 +5,7 @@ import time
 import numpy as np
 import soundfile as sf
 
-from backline.batch import resolve_mix
+from backline.batch import mix_label, resolve_mix
 from backline.schemas import StemInfo, VocalSpanInfo
 
 SIX_STEMS = ("vocals", "drums", "bass", "other", "guitar", "piano")
@@ -63,6 +63,15 @@ def test_resolve_mix_presets():
     assert resolve_mix("all", FOUR_STEMS) == ({}, [])
 
 
+def test_mix_labels():
+    assert mix_label("instrumental") == "Remove vocals"
+    assert mix_label("no-vocals-guitar") == "Remove vocals and guitar"
+    assert mix_label("rhythm") == "Drums and bass"
+    assert mix_label("all") == "Full mix"
+    assert mix_label("custom") == "Custom mix"
+    assert mix_label("nonsense") == "Custom mix"
+
+
 def test_resolve_mix_custom_levels():
     gains, muted = resolve_mix(
         "custom",
@@ -112,11 +121,13 @@ def test_batch_exports_audio_and_metadata(client, tmp_path):
     assert [item["status"] for item in batch["items"]] == ["done", "done"]
     assert batch["items"][0]["audio_filename"].endswith(".wav")
     assert batch["items"][0]["metadata_filename"].endswith(".json")
+    assert "Remove vocals" in batch["items"][0]["audio_filename"]
+    assert "Remove vocals" in batch["items"][0]["metadata_filename"]
 
     saved = sorted(path.name for path in output_dir.iterdir())
     assert len(saved) == 4
-    assert any(name.startswith("First Song - backing") for name in saved)
-    assert any(name.startswith("First Song - songbook") for name in saved)
+    assert any(name.startswith("First Song - backing (Remove vocals)") for name in saved)
+    assert any(name.startswith("First Song - songbook (Remove vocals)") for name in saved)
 
     audio = client.get(f"/api/batches/{batch['id']}/items/0/audio")
     assert audio.status_code == 200

@@ -1372,6 +1372,23 @@ async function boot() {
     toast(err.message, true);
   }
 
+  // Reconnect to a batch that is still running after a reload or restart.
+  // The server keeps processing it; without this the panel looked empty and
+  // it was easy to start the same batch a second time.
+  try {
+    const batches = await api("/api/batches");
+    const active =
+      batches.find((batch) => batch.status === "running") ||
+      batches.filter((batch) => batch.status === "queued").at(-1);
+    if (active) {
+      state.batchId = active.id;
+      renderBatch(active);
+      pollBatch(active.id);
+    }
+  } catch {
+    /* reconnecting is best effort */
+  }
+
   requestAnimationFrame(tick);
 }
 

@@ -66,14 +66,18 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         app.state.batch_runner = batch_runner
         app.state.settings = settings
         # Requeue anything that was interrupted by a previous shutdown.
-        for job in store.list():
+        for job in reversed(store.list()):
+            # Oldest first, matching batch order, so a resumed batch is not
+            # stuck behind work queued by a newer one.
             if job.status in ("queued", "separating"):
                 job.status = "queued"
                 job.stage = "Queued"
                 job.progress = 0.0
                 store.save(job)
                 runner.submit(job.id)
-        for batch in batch_store.list():
+        for batch in reversed(batch_store.list()):
+            # Oldest first: resume the batch that was interrupted rather than
+            # letting a newer one jump the queue after a restart.
             if batch.status in ("queued", "running"):
                 batch.status = "queued"
                 batch.error = None

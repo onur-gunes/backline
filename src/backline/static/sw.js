@@ -7,7 +7,7 @@
  */
 'use strict';
 
-const VERSION = '6';
+const VERSION = '7';
 const SHELL_CACHE = `backline-shell-v${VERSION}`;
 const RUNTIME_CACHE = `backline-runtime-v${VERSION}`;
 

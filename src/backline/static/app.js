@@ -114,6 +114,39 @@ async function api(path, options = {}) {
   return res.json();
 }
 
+/* Upload a multipart form while reporting progress. fetch() gives no upload
+ * progress, so a big batch looks frozen until the whole request finishes. */
+function postForm(path, form, onProgress) {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open("POST", path);
+    xhr.upload.addEventListener("progress", (event) => {
+      if (onProgress && event.lengthComputable) onProgress(event.loaded, event.total);
+    });
+    xhr.addEventListener("load", () => {
+      if (xhr.status >= 200 && xhr.status < 300) {
+        try {
+          resolve(JSON.parse(xhr.responseText));
+        } catch {
+          reject(new Error("Unexpected server response"));
+        }
+        return;
+      }
+      let detail = `Upload failed (${xhr.status})`;
+      try {
+        detail = JSON.parse(xhr.responseText).detail || detail;
+      } catch {
+        /* keep status text */
+      }
+      reject(new Error(detail));
+    });
+    xhr.addEventListener("error", () => {
+      reject(new Error("Upload failed — is the server still running?"));
+    });
+    xhr.send(form);
+  });
+}
+
 /* ------------------------------------------------------------------ */
 /* Audio engine                                                        */
 /* ------------------------------------------------------------------ */
@@ -879,11 +912,15 @@ async function startBatch() {
   if (state.batchRunning || !state.batchFiles.length) return;
   state.batchRunning = true;
   el.btnBatch.disabled = true;
-  el.batchStatus.textContent = `Uploading ${state.batchFiles.length} song${state.batchFiles.length === 1 ? "" : "s"}…`;
+  const files = state.batchFiles;
+  const count = files.length;
+  const noun = count === 1 ? "song" : "songs";
+  const label = `Uploading ${count} ${noun}`;
+  el.batchStatus.textContent = `${label}…`;
 
   const custom = el.batchPreset.value === "custom";
   const form = new FormData();
-  for (const file of state.batchFiles) form.append("files", file);
+  for (const file of files) form.append("files", file);
   form.append("model", el.modelSelect.value);
   form.append("preset", el.batchPreset.value);
   form.append("gains", JSON.stringify(custom ? state.batchVolumes : {}));
@@ -893,7 +930,10 @@ async function startBatch() {
   form.append("output_dir", el.batchOutput.value.trim());
 
   try {
-    const batch = await api("/api/batches/upload", { method: "POST", body: form });
+    const batch = await postForm("/api/batches/upload", form, (loaded, total) => {
+      const pct = total ? Math.min(100, Math.round((loaded / total) * 100)) : 0;
+      el.batchStatus.textContent = `${label} · ${pct}%`;
+    });
     state.batchId = batch.id;
     state.batchFiles = [];
     renderBatchFiles();

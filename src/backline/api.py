@@ -12,6 +12,7 @@ from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.background import BackgroundTask
+from starlette.concurrency import run_in_threadpool
 
 from . import __version__
 from . import mixer
@@ -129,7 +130,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             store.delete(job.id)
             raise
 
-        duration, sample_rate = mixer.probe_audio(destination)
+        # Probing shells out to ffprobe for formats libsndfile cannot read
+        # (m4a, aac, wma). Keep that off the event loop: a large batch would
+        # otherwise freeze every other request, including the UI's polling.
+        duration, sample_rate = await run_in_threadpool(mixer.probe_audio, destination)
         job.duration = duration
         job.sample_rate = sample_rate
         job.stage = "Queued"

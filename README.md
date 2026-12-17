@@ -131,8 +131,9 @@ once after separation and is reused for every export of that job. Old jobs
 are analysed the first time they are exported.
 
 Load the audio and the JSON together in Songbook's **Backing track** block.
-Songbook uses `vocalStart` to wait for the vocal entry and `duration` to time
-the scroll; the audio itself can have the vocals muted.
+Songbook uses `vocalStart` and `vocalEnd` to wait for the vocal entry and time
+the lyric scroll through the sung span, so an instrumental outro does not drag
+the scroll on; the audio itself can have the vocals muted.
 
 ## Batch processing
 

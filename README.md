@@ -135,6 +135,54 @@ Songbook uses `vocalStart` and `vocalEnd` to wait for the vocal entry and time
 the lyric scroll through the sung span, so an instrumental outro does not drag
 the scroll on; the audio itself can have the vocals muted.
 
+## Stem export for Songbook
+
+Backline can optionally export the separated stems alongside the rendered mix,
+so Songbook can import a multi-stem backing track with per-stem levels, mute
+and solo. Enable **Also export stems for Songbook** in the export panel (or
+**Include stems for Songbook** in the batch options), and Backline writes:
+
+1. One WAV per stem next to the mix (for example `vocals.wav`, `drums.wav`…)
+2. A `backline.stems.json` manifest describing the bundle
+
+The manifest sits beside the `backline.songbook` sidecar and references it so
+Songbook still has duration, `vocalStart` and `vocalEnd`:
+
+```json
+{
+  "format": "backline.stems",
+  "version": 1,
+  "title": "Harbour Lights",
+  "metadata": "Harbour Lights - songbook (Remove vocals).json",
+  "stems": [
+    { "id": "vocals", "label": "Vocals", "role": "vocals", "audio": "vocals.wav", "gain": 1.0 },
+    { "id": "drums", "label": "Drums", "role": "drums", "audio": "drums.wav", "gain": 0.8 },
+    { "id": "bass", "label": "Bass", "role": "bass", "audio": "bass.wav", "gain": 0.7 },
+    { "id": "other", "label": "Other", "role": "other", "audio": "other.wav", "gain": 0.6, "muted": true }
+  ]
+}
+```
+
+| Field | Meaning |
+| --- | --- |
+| `format` | Always `"backline.stems"` |
+| `version` | Manifest version, always `1` |
+| `title` | Song title |
+| `metadata` | Optional filename of the `backline.songbook` sidecar in the same folder |
+| `stems` | Ordered array of up to 32 stems |
+
+Each stem entry needs `id` and `audio`; `label` defaults to the id, `role` is
+the stem name, `gain` defaults to `1` (0–1 range), and `muted` / `solo` are
+only present when relevant. All paths are relative to the manifest and must not
+escape its folder.
+
+In batch mode, each song's folder gets its own `backline.stems.json` plus per-
+stem WAVs, and **Download all (.zip)** includes them alongside the audio and
+metadata.
+
+The existing single-mix export and `backline.songbook` metadata format remain
+unchanged and continue to work with Songbook's current Backline plugin.
+
 ## Batch processing
 
 The **Batch queue** panel processes many songs one at a time with a single
@@ -145,7 +193,7 @@ mix, then saves each backing track and its Songbook metadata into a folder.
    **Remove guitar**, **Drums + bass** or **Full mix** — or **Custom levels…**
    to set a volume and mute for every stem. The same mix is applied to every
    song.
-3. Choose WAV or MP3 and whether to normalize.
+3. Choose WAV or MP3, whether to normalize, and optionally **Include stems for Songbook**.
 4. Set **Save mixes to folder** to a folder on the machine running Backline
    (default `./data/batch`, or set `BACKLINE_BATCH_DIR`).
 5. Press **Start batch**.
@@ -156,9 +204,11 @@ chosen mix, and writes one folder per song with two files:
 - `<title>/<title> - backing (<mix>).<wav|mp3>`
 - `<title>/<title> - songbook (<mix>).json`
 
-`<mix>` is the chosen preset name (for example `Remove vocals and guitar`) or
-`Custom mix`. If a song title is already used in the output folder, the new
-folder gets a ` (2)` suffix, so several mixes of the same song stay separate.
+With stems enabled, each folder also gets `backline.stems.json` plus one WAV
+per stem next to it. `<mix>` is the chosen preset name (for example
+`Remove vocals and guitar`) or `Custom mix`. If a song title is already used
+in the output folder, the new folder gets a ` (2)` suffix, so several mixes of
+the same song stay separate.
 
 Songs uploaded through the batch panel are temporary: Backline keeps the
 source and separated stems only while it renders the mix, then deletes them.

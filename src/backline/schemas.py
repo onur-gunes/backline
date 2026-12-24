@@ -33,6 +33,8 @@ class ExportInfo(BaseModel):
     gains: dict[str, float] = Field(default_factory=dict)
     metadata_file: str | None = None
     metadata_filename: str | None = None
+    stems_file: str | None = None
+    stems_filename: str | None = None
 
 
 class VocalSpanInfo(BaseModel):
@@ -71,6 +73,7 @@ class ExportRequest(BaseModel):
     muted: list[str] = Field(default_factory=list)
     format: Literal["wav", "mp3"] = "wav"
     normalize: bool = True
+    stems: bool = False
 
 
 class BatchItem(BaseModel):
@@ -82,6 +85,7 @@ class BatchItem(BaseModel):
     error: str | None = None
     audio_filename: str | None = None
     metadata_filename: str | None = None
+    stems_filename: str | None = None
     size_bytes: int | None = None
 
 
@@ -95,6 +99,7 @@ class Batch(BaseModel):
     muted: list[str] = Field(default_factory=list)
     format: Literal["wav", "mp3"] = "wav"
     normalize: bool = True
+    stems: bool = False
     output_dir: str
     items: list[BatchItem] = Field(default_factory=list)
     error: str | None = None
@@ -107,6 +112,7 @@ class BatchRequest(BaseModel):
     muted: list[str] = Field(default_factory=list)
     format: Literal["wav", "mp3"] = "wav"
     normalize: bool = True
+    stems: bool = False
     output_dir: str = ""
 
 

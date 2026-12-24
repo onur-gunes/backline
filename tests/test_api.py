@@ -98,6 +98,71 @@ def test_export_writes_songbook_metadata(client):
     assert body["vocalEnd"] == 1.5
 
 
+def test_export_with_stems_writes_manifest_and_wavs(client, tmp_path):
+    store = client.app.state.store
+    job = store.create("Harbour Lights", "htdemucs", ".wav")
+    rate = 44100
+    frames = rate * 2
+    infos = []
+    for name, label in (("vocals", "Vocals"), ("drums", "Drums")):
+        path = store.stems_dir(job.id) / f"{name}.wav"
+        sf.write(path, np.full((frames, 2), 0.1, dtype=np.float32), rate)
+        infos.append(
+            StemInfo(
+                name=name,
+                label=label,
+                file=f"stems/{name}.wav",
+                peak_db=-20.0,
+                rms_db=-20.0,
+            )
+        )
+    job.status = "ready"
+    job.duration = 2.0
+    job.sample_rate = rate
+    job.stems = infos
+    job.vocal_span = VocalSpanInfo(
+        start=0.5, end=1.5, confidence=0.9, threshold_db=-30.0
+    )
+    store.save(job)
+
+    response = client.post(
+        f"/api/jobs/{job.id}/exports",
+        json={"muted": ["vocals"], "format": "wav", "stems": True},
+    )
+    assert response.status_code == 201
+    export = response.json()
+    assert export["stems_file"] is not None
+    assert export["stems_filename"] == "Harbour Lights - stems.json"
+
+    # Manifest downloadable.
+    manifest = client.get(
+        f"/api/jobs/{job.id}/exports/{export['id']}/stems"
+    )
+    assert manifest.status_code == 200
+    body = manifest.json()
+    assert body["format"] == "backline.stems"
+    assert body["version"] == 1
+    assert body["title"] == "Harbour Lights"
+    assert {s["audio"] for s in body["stems"]} == {"vocals.wav", "drums.wav"}
+    assert body["stems"][0]["gain"] == 1.0
+    assert body["stems"][0]["muted"] is True
+    assert body["stems"][1].get("muted") is not True
+
+    # Individual stem audio downloadable.
+    for stem in body["stems"]:
+        audio = client.get(
+            f"/api/jobs/{job.id}/exports/{export['id']}/stems/{stem['id']}"
+        )
+        assert audio.status_code == 200
+        assert audio.headers["content-type"].startswith("audio/")
+        assert audio.headers["content-disposition"].split("filename=")[-1].strip('"') == stem["audio"]
+
+    # The files exist next to the export.
+    export_dir = store.job_dir(job.id) / "exports"
+    assert (export_dir / export["stems_file"].removeprefix("exports/")).is_file()
+    for name in {"vocals.wav", "drums.wav"}:
+        assert (export_dir / name).is_file()
+
 def test_app_shell_is_a_pwa(client):
     page = client.get("/")
     assert page.status_code == 200

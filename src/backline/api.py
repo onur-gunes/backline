@@ -153,6 +153,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         muted: list[str],
         fmt: str,
         normalize: bool,
+        stems: bool = False,
         model: str | None = None,
     ) -> Batch:
         if preset not in PRESETS and preset != CUSTOM_PRESET:
@@ -166,6 +167,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             muted=muted,
             format=fmt,
             normalize=normalize,
+            stems=stems,
             output_dir=str(target),
             items=[BatchItem(job_id=job.id, title=job.title) for job in jobs],
         )
@@ -263,6 +265,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             payload.muted,
             payload.format,
             payload.normalize,
+            payload.stems,
         )
         batch_store_of(request).save(batch)
         batch_runner_of(request).submit(batch.id)
@@ -278,6 +281,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         muted: str = Form(default="[]"),
         format: str = Form(default="wav"),
         normalize: bool = Form(default=True),
+        stems: bool = Form(default=False),
         output_dir: str = Form(default=""),
     ) -> Batch:
         store = store_of(request)
@@ -313,6 +317,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             muted_list,
             format,
             normalize,
+            stems,
             model=model,
         )
         batch_store_of(request).save(batch)
@@ -364,6 +369,23 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             filename=Path(item.metadata_filename).name,
         )
 
+    @app.get("/api/batches/{batch_id}/items/{index}/stems")
+    def download_batch_stems(
+        batch_id: str, index: int, request: Request
+    ) -> FileResponse:
+        batch = _get_batch(batch_store_of(request), batch_id)
+        item = _batch_item(batch, index)
+        if not item.stems_filename:
+            raise HTTPException(status_code=404, detail="Stems manifest missing")
+        path = Path(batch.output_dir).expanduser() / item.stems_filename
+        if not path.is_file():
+            raise HTTPException(status_code=404, detail="Stems manifest missing")
+        return FileResponse(
+            path,
+            media_type="application/json",
+            filename=Path(item.stems_filename).name,
+        )
+
     @app.get("/api/batches/{batch_id}/zip")
     def download_batch_zip(batch_id: str, request: Request) -> FileResponse:
         batch = _get_batch(batch_store_of(request), batch_id)
@@ -375,12 +397,29 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             for item in batch.items:
                 if item.status != "done":
                     continue
-                for name in (item.audio_filename, item.metadata_filename):
+                names = [item.audio_filename, item.metadata_filename]
+                if batch.stems and item.stems_filename:
+                    names.append(item.stems_filename)
+                for name in names:
                     if not name:
                         continue
                     source = output_dir / name
                     if source.is_file():
                         archive.write(source, arcname=name)
+                    # Also add the per-stem WAVs referenced by the manifest,
+                    # kept next to it in the same per-song folder.
+                    if name == item.stems_filename and source.is_file():
+                        try:
+                            manifest = json.loads(source.read_text(encoding="utf-8"))
+                        except (OSError, ValueError):
+                            continue
+                        manifest_dir = source.parent
+                        for stem in manifest.get("stems", []):
+                            stem_audio = manifest_dir / stem.get("audio", "")
+                            if stem_audio.is_file():
+                                archive.write(
+                                    stem_audio, arcname=stem_audio.relative_to(output_dir)
+                                )
         stamp = batch.created_at.strftime("%Y%m%d-%H%M")
         return FileResponse(
             zip_path,
@@ -435,8 +474,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         label = describe_mix(gains, muted, valid)
 
         try:
-            path, metadata_path = runner_of(request).prepare_export(
-                job, gains, muted, payload.format, payload.normalize
+            path, metadata_path, manifest_path = runner_of(request).prepare_export(
+                job, gains, muted, payload.format, payload.normalize, payload.stems
             )
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
@@ -455,6 +494,20 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             metadata_file=f"exports/{metadata_path.name}",
             metadata_filename=f"{mixer.safe_filename(job.title, f'songbook ({label})')}.json",
         )
+        if manifest_path is not None:
+            export.stems_file = f"exports/{manifest_path.name}"
+            export.stems_filename = f"{mixer.safe_filename(job.title, 'stems')}.json"
+            # Songbook downloads the manifest and the sidecar together, so point
+            # the manifest at the name the sidecar will have there.
+            try:
+                manifest_data = json.loads(manifest_path.read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                pass
+            else:
+                manifest_data["metadata"] = export.metadata_filename
+                manifest_path.write_text(
+                    json.dumps(manifest_data, indent=2) + "\n", encoding="utf-8"
+                )
         # The sidecar travels with the downloadable audio, so point it at the
         # name Songbook will see rather than the internal render filename.
         try:
@@ -501,6 +554,53 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             media_type="application/json",
             filename=export.metadata_filename or f"{export.id}.json",
         )
+
+    @app.get("/api/jobs/{job_id}/exports/{export_id}/stems")
+    def download_stems_manifest(
+        job_id: str, export_id: str, request: Request
+    ) -> FileResponse:
+        store = store_of(request)
+        job = _get_job(store, job_id)
+        export = next((e for e in job.exports if e.id == export_id), None)
+        if export is None:
+            raise HTTPException(status_code=404, detail="Export not found")
+        if not export.stems_file:
+            raise HTTPException(status_code=404, detail="Stems manifest missing")
+        path = store.job_dir(job_id) / export.stems_file
+        if not path.is_file():
+            raise HTTPException(status_code=404, detail="Stems manifest missing")
+        return FileResponse(
+            path,
+            media_type="application/json",
+            filename=export.stems_filename or f"{export.id}.stems.json",
+        )
+
+    @app.get("/api/jobs/{job_id}/exports/{export_id}/stems/{stem_name}")
+    def download_stem_audio(
+        job_id: str, export_id: str, stem_name: str, request: Request
+    ) -> FileResponse:
+        store = store_of(request)
+        job = _get_job(store, job_id)
+        export = next((e for e in job.exports if e.id == export_id), None)
+        if export is None:
+            raise HTTPException(status_code=404, detail="Export not found")
+        if not export.stems_file:
+            raise HTTPException(status_code=404, detail="Stems manifest missing")
+        path = store.job_dir(job_id) / export.stems_file
+        if not path.is_file():
+            raise HTTPException(status_code=404, detail="Stems manifest missing")
+        # Verify the stem is listed in the manifest before serving it.
+        try:
+            manifest = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            raise HTTPException(status_code=404, detail="Stems manifest missing") from None
+        stem = next((s for s in manifest.get("stems", []) if s.get("id") == stem_name), None)
+        if stem is None:
+            raise HTTPException(status_code=404, detail="Stem not found")
+        audio_path = path.parent / stem["audio"]
+        if not audio_path.is_file():
+            raise HTTPException(status_code=404, detail="Stem audio missing")
+        return FileResponse(audio_path, media_type="audio/wav", filename=stem["audio"])
 
     # -- static --------------------------------------------------------
     if STATIC_DIR.is_dir():

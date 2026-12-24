@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import io
+import json
 import time
 import zipfile
 
@@ -173,6 +174,63 @@ def test_batch_exports_audio_and_metadata(client, tmp_path):
         names = set(zf.namelist())
     assert first_audio in names
     assert first_meta in names
+
+
+def test_batch_with_stems_writes_manifest_and_wavs(client, tmp_path):
+    store = client.app.state.store
+    output_dir = tmp_path / "batch-out"
+    first = make_ready_job(store, "First Song")
+
+    response = client.post(
+        "/api/batches",
+        json={
+            "job_ids": [first.id],
+            "preset": "instrumental",
+            "format": "wav",
+            "stems": True,
+            "output_dir": str(output_dir),
+        },
+    )
+    assert response.status_code == 201
+    batch = wait_for_batch(client, response.json()["id"])
+    assert batch["status"] == "done"
+    item = batch["items"][0]
+    assert item["status"] == "done"
+    assert item["stems_filename"] is not None
+
+    folder = output_dir / item["audio_filename"].split("/")[0]
+    assert (output_dir / item["stems_filename"]).is_file()
+
+    manifest = json.loads((output_dir / item["stems_filename"]).read_text())
+    assert manifest["format"] == "backline.stems"
+    assert manifest["version"] == 1
+    assert manifest["title"] == "First Song"
+    assert manifest["metadata"] == item["metadata_filename"].split("/")[-1]
+    stem_names = {s["audio"] for s in manifest["stems"]}
+    assert "vocals.wav" in stem_names
+    # Vocals muted by the instrumental preset.
+    vocals = next(s for s in manifest["stems"] if s["id"] == "vocals")
+    assert vocals["muted"] is True
+    # Stem WAVs exist next to the manifest.
+    for audio_name in stem_names:
+        assert (folder / audio_name).is_file()
+
+    # Stems endpoint serves the manifest.
+    stems_resp = client.get(
+        f"/api/batches/{batch['id']}/items/0/stems"
+    )
+    assert stems_resp.status_code == 200
+    assert stems_resp.json()["format"] == "backline.stems"
+
+    # ZIP includes stems.
+    archive = client.get(f"/api/batches/{batch['id']}/zip")
+    assert archive.status_code == 200
+    with zipfile.ZipFile(io.BytesIO(archive.content)) as zf:
+        zip_names = set(zf.namelist())
+    assert item["stems_filename"] in zip_names
+    song_folder = item["audio_filename"].split("/")[0]
+    for audio_name in stem_names:
+        assert f"{song_folder}/{audio_name}" in zip_names
 
 
 def test_batch_discards_ephemeral_jobs(client, tmp_path):

@@ -7,7 +7,7 @@ import uuid
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-from . import analysis, mixer, songbook
+from . import analysis, mixer, songbook, stems
 from .config import Settings
 from .schemas import Job, StemInfo, VocalSpanInfo, utcnow
 from .separator import (
@@ -206,15 +206,18 @@ class JobRunner:
         muted: list[str],
         fmt: str,
         normalize: bool,
-    ) -> tuple[Path, Path]:
-        stems = {stem.name: self.store.job_dir(job.id) / stem.file for stem in job.stems}
-        if not stems:
+        export_stems: bool = False,
+    ) -> tuple[Path, Path, Path | None]:
+        stem_paths = {
+            stem.name: self.store.job_dir(job.id) / stem.file for stem in job.stems
+        }
+        if not stem_paths:
             raise ValueError("Job has no stems to export")
         stamp = utcnow().strftime("%Y%m%d-%H%M%S")
         unique = uuid.uuid4().hex[:6]
         target = self.store.exports_dir(job.id) / f"backing-{stamp}-{unique}.{fmt}"
         audio = mixer.render_mix(
-            stems,
+            stem_paths,
             target,
             gains=gains,
             muted=muted,
@@ -223,4 +226,17 @@ class JobRunner:
         )
         self._ensure_vocal_span(job)
         metadata = songbook.write_metadata(audio.with_suffix(".json"), job, audio)
-        return audio, metadata
+        manifest: Path | None = None
+        if export_stems:
+            manifest, _ = stems.export_stem_bundle(
+                self.store.exports_dir(job.id),
+                job,
+                stem_paths,
+                gains,
+                muted,
+                metadata_filename=metadata.name,
+                # Keep this export's stem files apart from earlier exports'
+                # bundles, which live in the same exports folder.
+                prefix=f"{target.stem}-",
+            )
+        return audio, metadata, manifest

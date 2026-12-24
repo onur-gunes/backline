@@ -49,6 +49,7 @@ const el = {
   btnDelete: $("#btn-delete"),
   exportFormat: $("#export-format"),
   exportNormalize: $("#export-normalize"),
+  exportStems: $("#export-stems"),
   btnExport: $("#btn-export"),
   exportStatus: $("#export-status"),
   songbookTiming: $("#songbook-timing"),
@@ -60,6 +61,7 @@ const el = {
   batchCustom: $("#batch-custom"),
   batchFormat: $("#batch-format"),
   batchNormalize: $("#batch-normalize"),
+  batchStems: $("#batch-stems"),
   batchOutput: $("#batch-output"),
   btnBatch: $("#btn-batch"),
   batchStatus: $("#batch-status"),
@@ -784,12 +786,15 @@ function renderExports(job) {
     const meta = exp.metadata_file
       ? `<a href="/api/jobs/${job.id}/exports/${encodeURIComponent(exp.id)}/metadata" download="${escapeHtml(exp.metadata_filename || "songbook.json")}">Metadata</a>`
       : "";
+    const stems = exp.stems_file
+      ? ` <a href="/api/jobs/${job.id}/exports/${encodeURIComponent(exp.id)}/stems" download="${escapeHtml(exp.stems_filename || "stems.json")}">Stems manifest</a>`
+      : "";
     item.innerHTML = `
       <span class="fmt">${exp.format}</span>
       <span class="name">${escapeHtml(exp.filename)}</span>
       <span class="size">${formatBytes(exp.size_bytes)}</span>
       <a href="/api/jobs/${job.id}/exports/${encodeURIComponent(exp.id)}" download="${escapeHtml(exp.filename)}">Download</a>
-      ${meta}`;
+      ${meta}${stems}`;
     el.exports.append(item);
   }
 }
@@ -818,6 +823,7 @@ async function renderExport() {
         muted: effectiveMutes(),
         format: el.exportFormat.value,
         normalize: el.exportNormalize.checked,
+        stems: el.exportStems.checked,
       }),
     });
     job.exports.unshift(exp);
@@ -829,6 +835,12 @@ async function renderExport() {
     link.href = `/api/jobs/${job.id}/exports/${encodeURIComponent(exp.id)}`;
     link.download = exp.filename;
     link.click();
+    if (exp.stems_file) {
+      const stemLink = document.createElement("a");
+      stemLink.href = `/api/jobs/${job.id}/exports/${encodeURIComponent(exp.id)}/stems`;
+      stemLink.download = exp.stems_filename || "backline.stems.json";
+      stemLink.click();
+    }
   } catch (err) {
     el.exportStatus.textContent = "";
     toast(err.message, true);
@@ -927,6 +939,7 @@ async function startBatch() {
   form.append("muted", JSON.stringify(custom ? Array.from(state.batchMuted) : []));
   form.append("format", el.batchFormat.value);
   form.append("normalize", el.batchNormalize.checked ? "true" : "false");
+  form.append("stems", el.batchStems.checked ? "true" : "false");
   form.append("output_dir", el.batchOutput.value.trim());
 
   try {
@@ -992,7 +1005,8 @@ function renderBatch(batch) {
     const links =
       item.status === "done"
         ? `<a href="/api/batches/${batch.id}/items/${index}/audio" download="${escapeHtml(baseName(item.audio_filename) || "audio")}">Audio</a>
-           <a href="/api/batches/${batch.id}/items/${index}/metadata" download="${escapeHtml(baseName(item.metadata_filename) || "songbook.json")}">Metadata</a>`
+           <a href="/api/batches/${batch.id}/items/${index}/metadata" download="${escapeHtml(baseName(item.metadata_filename) || "songbook.json")}">Metadata</a>
+           ${item.stems_filename ? `<a href="/api/batches/${batch.id}/items/${index}/stems" download="${escapeHtml(baseName(item.stems_filename) || "stems.json")}">Stems manifest</a>` : ""}`
         : "";
     row.innerHTML = `<span class="name">${escapeHtml(item.title)}</span><span class="status">${escapeHtml(status)}</span>${links}`;
     el.batchList.append(row);

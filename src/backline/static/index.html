@@ -94,6 +94,7 @@
               </select>
             </div>
             <label class="check"><input type="checkbox" id="batch-normalize" checked /> Normalize</label>
+            <label class="check"><input type="checkbox" id="batch-stems" /> Include stems for Songbook</label>
           </div>
 
           <label class="field" for="batch-output">Save mixes to folder</label>
@@ -213,6 +214,10 @@
                 <input type="checkbox" id="export-normalize" checked />
                 Normalize peak to −1 dB
               </label>
+              <label class="check">
+                <input type="checkbox" id="export-stems" />
+                Also export stems for Songbook
+              </label>
               <button id="btn-export" class="primary">Render mix</button>
             </div>
             <p id="export-status" class="hint"></p>
@@ -221,6 +226,11 @@
               Each render also writes a Songbook metadata JSON with the exact
               duration and vocal entry/exit. Download both and load them in
               Songbook to sync its auto-scroll.
+            </p>
+            <p class="hint">
+              With stems enabled, each render also writes a
+              <code>backline.stems.json</code> manifest plus one WAV per stem
+              next to the mix, so Songbook can show a per-stem mixer.
             </p>
             <div id="exports" class="exports"></div>
           </section>

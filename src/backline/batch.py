@@ -9,7 +9,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Iterable, Mapping
 
-from . import mixer
+from . import mixer, stems
 from .runner import JobRunner
 from .schemas import Batch, Job
 from .store import BatchStore, JobStore
@@ -220,8 +220,10 @@ class BatchRunner:
                 batch.gains,
                 batch.muted,
             )
-            audio, metadata = self.job_runner.prepare_export(
-                job, gains, muted, batch.format, batch.normalize
+            # The batch folder gets its own bundle below, so skip the one in
+            # the job's exports folder to avoid exporting every stem twice.
+            audio, metadata, _manifest = self.job_runner.prepare_export(
+                job, gains, muted, batch.format, batch.normalize, False
             )
             label = mix_label(batch.preset)
             folder = _unique_dir(output_dir, _folder_name(job.title))
@@ -249,6 +251,20 @@ class BatchRunner:
             item.audio_filename = audio_target.relative_to(output_dir).as_posix()
             item.metadata_filename = metadata_target.relative_to(output_dir).as_posix()
             item.size_bytes = audio_target.stat().st_size
+            if batch.stems:
+                stem_paths = {
+                    stem.name: self.job_store.job_dir(job.id) / stem.file
+                    for stem in job.stems
+                }
+                manifest_path, _ = stems.export_stem_bundle(
+                    folder,
+                    job,
+                    stem_paths,
+                    gains,
+                    muted,
+                    metadata_filename=metadata_target.name,
+                )
+                item.stems_filename = manifest_path.relative_to(output_dir).as_posix()
         except Exception as exc:
             self._fail_item(batch, item, f"{type(exc).__name__}: {exc}")
             self._discard_job(job)

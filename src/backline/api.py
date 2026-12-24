@@ -497,6 +497,17 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         if manifest_path is not None:
             export.stems_file = f"exports/{manifest_path.name}"
             export.stems_filename = f"{mixer.safe_filename(job.title, 'stems')}.json"
+            # Songbook downloads the manifest and the sidecar together, so point
+            # the manifest at the name the sidecar will have there.
+            try:
+                manifest_data = json.loads(manifest_path.read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                pass
+            else:
+                manifest_data["metadata"] = export.metadata_filename
+                manifest_path.write_text(
+                    json.dumps(manifest_data, indent=2) + "\n", encoding="utf-8"
+                )
         # The sidecar travels with the downloadable audio, so point it at the
         # name Songbook will see rather than the internal render filename.
         try:

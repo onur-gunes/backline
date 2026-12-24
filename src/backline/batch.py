@@ -220,8 +220,10 @@ class BatchRunner:
                 batch.gains,
                 batch.muted,
             )
+            # The batch folder gets its own bundle below, so skip the one in
+            # the job's exports folder to avoid exporting every stem twice.
             audio, metadata, _manifest = self.job_runner.prepare_export(
-                job, gains, muted, batch.format, batch.normalize, batch.stems
+                job, gains, muted, batch.format, batch.normalize, False
             )
             label = mix_label(batch.preset)
             folder = _unique_dir(output_dir, _folder_name(job.title))

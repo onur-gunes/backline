@@ -132,6 +132,41 @@ def test_export_stem_bundle_writes_manifest_and_wavs(tmp_path):
         assert rate == 44100
 
 
+def test_export_stem_bundle_prefixes_every_file(tmp_path):
+    job = make_job()
+    job.stems = make_stems()
+    stem_paths = {}
+    for stem in make_stems():
+        source = tmp_path / stem.file
+        source.parent.mkdir(parents=True, exist_ok=True)
+        sf.write(str(source), np.full((4410, 2), 0.1, dtype=np.float32), 44100)
+        stem_paths[stem.name] = source
+
+    manifest_path, written = stems_mod.export_stem_bundle(
+        tmp_path / "bundle", job, stem_paths, {}, [], prefix="export-1-"
+    )
+
+    assert manifest_path.name == "export-1-backline.stems.json"
+    assert {p.name for p in written} == {
+        "export-1-vocals.wav",
+        "export-1-drums.wav",
+        "export-1-bass.wav",
+    }
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    assert {s["audio"] for s in manifest["stems"]} == {
+        "export-1-vocals.wav",
+        "export-1-drums.wav",
+        "export-1-bass.wav",
+    }
+
+
+def test_export_stem_bundle_raises_without_audio(tmp_path):
+    job = make_job()
+    job.stems = make_stems()
+    with pytest.raises(ValueError):
+        stems_mod.export_stem_bundle(tmp_path / "bundle", job, {}, {}, [])
+
+
 def test_export_stem_bundle_respects_muted(tmp_path):
     job = make_job()
     job.stems = make_stems()

@@ -145,6 +145,11 @@ and solo. Enable **Also export stems for Songbook** in the export panel (or
 1. One WAV per stem next to the mix (for example `vocals.wav`, `drums.wav`…)
 2. A `backline.stems.json` manifest describing the bundle
 
+In single-song exports, every filename starts with the export id (for example
+`backing-20261224-201335-a1b2c3-vocals.wav`), so several stem exports of the
+same song do not overwrite each other. In batch mode the names stay plain
+because each song has its own folder.
+
 The manifest sits beside the `backline.songbook` sidecar and references it so
 Songbook still has duration, `vocalStart` and `vocalEnd`:
 
@@ -172,9 +177,10 @@ Songbook still has duration, `vocalStart` and `vocalEnd`:
 | `stems` | Ordered array of up to 32 stems |
 
 Each stem entry needs `id` and `audio`; `label` defaults to the id, `role` is
-the stem name, `gain` defaults to `1` (0–1 range), and `muted` / `solo` are
-only present when relevant. All paths are relative to the manifest and must not
-escape its folder.
+the stem name, `gain` defaults to `1` (0–1 range), and `muted` is only present
+when the stem is muted. All paths are relative to the manifest and must not
+escape its folder. Backline does not write a `solo` flag; a soloed mix is
+exported as the muted set of every other stem.
 
 In batch mode, each song's folder gets its own `backline.stems.json` plus per-
 stem WAVs, and **Download all (.zip)** includes them alongside the audio and

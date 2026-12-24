@@ -235,5 +235,8 @@ class JobRunner:
                 gains,
                 muted,
                 metadata_filename=metadata.name,
+                # Keep this export's stem files apart from earlier exports'
+                # bundles, which live in the same exports folder.
+                prefix=f"{target.stem}-",
             )
         return audio, metadata, manifest

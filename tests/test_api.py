@@ -143,7 +143,11 @@ def test_export_with_stems_writes_manifest_and_wavs(client, tmp_path):
     assert body["format"] == "backline.stems"
     assert body["version"] == 1
     assert body["title"] == "Harbour Lights"
-    assert {s["audio"] for s in body["stems"]} == {"vocals.wav", "drums.wav"}
+    assert body["metadata"] == export["metadata_filename"]
+    assert {s["audio"] for s in body["stems"]} == {
+        f"{export['id']}-vocals.wav",
+        f"{export['id']}-drums.wav",
+    }
     assert body["stems"][0]["gain"] == 1.0
     assert body["stems"][0]["muted"] is True
     assert body["stems"][1].get("muted") is not True
@@ -160,8 +164,64 @@ def test_export_with_stems_writes_manifest_and_wavs(client, tmp_path):
     # The files exist next to the export.
     export_dir = store.job_dir(job.id) / "exports"
     assert (export_dir / export["stems_file"].removeprefix("exports/")).is_file()
-    for name in {"vocals.wav", "drums.wav"}:
+    for name in {f"{export['id']}-vocals.wav", f"{export['id']}-drums.wav"}:
         assert (export_dir / name).is_file()
+
+
+def _ready_stem_job(client, title: str = "Harbour Lights") -> str:
+    store = client.app.state.store
+    job = store.create(title, "htdemucs", ".wav")
+    rate = 44100
+    frames = rate * 2
+    infos = []
+    for name, label in (("vocals", "Vocals"), ("drums", "Drums")):
+        path = store.stems_dir(job.id) / f"{name}.wav"
+        sf.write(path, np.full((frames, 2), 0.1, dtype=np.float32), rate)
+        infos.append(
+            StemInfo(
+                name=name,
+                label=label,
+                file=f"stems/{name}.wav",
+                peak_db=-20.0,
+                rms_db=-20.0,
+            )
+        )
+    job.status = "ready"
+    job.duration = 2.0
+    job.sample_rate = rate
+    job.stems = infos
+    job.vocal_span = VocalSpanInfo(
+        start=0.5, end=1.5, confidence=0.9, threshold_db=-30.0
+    )
+    store.save(job)
+    return job.id
+
+
+def test_two_stem_exports_do_not_share_files(client):
+    job_id = _ready_stem_job(client)
+    first = client.post(
+        f"/api/jobs/{job_id}/exports",
+        json={"muted": ["vocals"], "format": "wav", "stems": True},
+    ).json()
+    second = client.post(
+        f"/api/jobs/{job_id}/exports",
+        json={"muted": ["drums"], "format": "wav", "stems": True},
+    ).json()
+
+    assert first["stems_file"] != second["stems_file"]
+
+    # The first export still serves its own manifest and its own mute state.
+    body = client.get(f"/api/jobs/{job_id}/exports/{first['id']}/stems").json()
+    muted = {s["id"]: s.get("muted", False) for s in body["stems"]}
+    assert muted == {"vocals": True, "drums": False}
+    assert body["metadata"] == first["metadata_filename"]
+
+    for export in (first, second):
+        for stem in body["stems"]:
+            audio = client.get(
+                f"/api/jobs/{job_id}/exports/{export['id']}/stems/{stem['id']}"
+            )
+            assert audio.status_code == 200
 
 def test_app_shell_is_a_pwa(client):
     page = client.get("/")

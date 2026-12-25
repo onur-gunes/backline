@@ -200,6 +200,53 @@ has to be renamed before Songbook reads them.
 The existing single-mix export and `backline.songbook` metadata format remain
 unchanged and continue to work with Songbook's current Backline plugin.
 
+## Live Songbook plugin API
+
+Songbook can also use a running Backline server directly, without exporting a
+folder first. The live plugin uploads one file, follows its progress, copies the
+separated stems into Songbook's own storage, then deletes the temporary job.
+
+`GET /api/health` includes the capability marker Songbook probes for:
+
+```json
+{
+  "status": "ok",
+  "version": "0.1.0",
+  "device": "CPU",
+  "default_model": "htdemucs_6s",
+  "capabilities": ["songbook-plugin"],
+  "pluginApi": 1
+}
+```
+
+The live plugin uses these endpoints:
+
+| Endpoint | Purpose |
+| --- | --- |
+| `POST /api/jobs` (multipart `file`) | Upload and start separation; returns the job |
+| `GET /api/jobs/{job_id}` | Poll `status`, `stage`, `progress` and errors |
+| `GET /api/jobs/{job_id}/stems` | Ready job's `backline.stems` manifest with inline metadata |
+| `GET /api/jobs/{job_id}/audio/{stem_name}` | Stem audio (`audio/flac`), with CORS and HTTP Range support |
+| `GET /api/jobs/{job_id}/metadata` | The job's `backline.songbook` timing metadata |
+| `DELETE /api/jobs/{job_id}` | Remove the finished job after Songbook saves the stems |
+
+In the live manifest, each stem's `audio` path is relative to
+`/api/jobs/{job_id}/` — for example `"audio/vocals"` means
+`GET /api/jobs/{job_id}/audio/vocals`. `GET /api/jobs/{job_id}/stems` returns
+`404` for an unknown job and `409` while the job is not ready.
+
+Songbook origins are allowed by default on any loopback port
+(`http://localhost:*`, `http://127.0.0.1:*`, `https://localhost:*`,
+`https://127.0.0.1:*`). Add hosted or phone origins with
+`BACKLINE_ALLOWED_ORIGINS` (comma-separated) or repeatable `--allow-origin`:
+
+```bash
+uv run backline --allow-origin https://songbook.example
+```
+
+CORS includes the private-network preflight response for local-network access.
+Credentials are not used.
+
 ## Batch processing
 
 The **Batch queue** panel processes many songs one at a time with a single
@@ -265,6 +312,7 @@ Environment variables:
 | `BACKLINE_MODEL` | `htdemucs_6s` | Default model for new jobs |
 | `BACKLINE_SSL_CERTFILE` | — | TLS certificate (PEM); enables HTTPS |
 | `BACKLINE_SSL_KEYFILE` | — | TLS private key (PEM); enables HTTPS |
+| `BACKLINE_ALLOWED_ORIGINS` | — | Comma-separated extra Songbook origins allowed by CORS |
 
 ## Development
 

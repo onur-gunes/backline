@@ -7,6 +7,7 @@ import soundfile as sf
 
 from .schemas import Job, StemInfo
 from .separator import STEM_LABELS
+from .songbook import build_job_metadata
 
 FORMAT = "backline.stems"
 VERSION = 1
@@ -53,6 +54,35 @@ def build_manifest(
         "version": VERSION,
         "title": job.title,
         "metadata": metadata_filename,
+        "stems": entries,
+    }
+
+
+def build_job_manifest(job: Job) -> dict:
+    """Build the live Songbook manifest for a ready job's stems.
+
+    The manifest keeps the on-disk ``backline.stems`` shape, but ``audio``
+    entries are relative to ``/api/jobs/{job_id}/`` (for example
+    ``audio/vocals``), so Songbook can validate them with its normal relative
+    path rules and fetch each stem from the job audio endpoint. Timing
+    metadata is inline rather than a sidecar filename.
+    """
+    entries: list[dict] = []
+    for stem in job.stems:
+        if len(entries) >= MAX_STEMS:
+            break
+        entries.append({
+            "id": stem.name,
+            "label": stem.label or STEM_LABELS.get(stem.name, stem.name.title()),
+            "role": stem.name,
+            "audio": f"audio/{stem.name}",
+            "gain": 1.0,
+        })
+    return {
+        "format": FORMAT,
+        "version": VERSION,
+        "title": job.title,
+        "metadata": build_job_metadata(job),
         "stems": entries,
     }
 

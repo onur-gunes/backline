@@ -141,3 +141,5 @@ class HealthInfo(BaseModel):
     version: str
     device: str
     default_model: str
+    capabilities: list[str] = Field(default_factory=lambda: ["songbook-plugin"])
+    pluginApi: int = 1

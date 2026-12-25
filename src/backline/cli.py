@@ -48,12 +48,25 @@ def main(argv: list[str] | None = None) -> None:
     )
     parser.add_argument("--no-browser", action="store_true", help="Do not open the browser")
     parser.add_argument("--reload", action="store_true", help="Auto-reload (development)")
+    parser.add_argument(
+        "--allow-origin",
+        action="append",
+        metavar="ORIGIN",
+        help="Allow an extra Songbook origin (repeatable); overrides BACKLINE_ALLOWED_ORIGINS when used",
+    )
     args = parser.parse_args(argv)
 
     if bool(args.ssl_certfile) != bool(args.ssl_keyfile):
         parser.error("--ssl-certfile and --ssl-keyfile must be used together")
     if args.lan:
         args.host = "0.0.0.0"
+    if args.allow_origin:
+        origins = [
+            origin.strip().rstrip("/")
+            for origin in args.allow_origin
+            if origin.strip()
+        ]
+        os.environ["BACKLINE_ALLOWED_ORIGINS"] = ",".join(origins)
 
     logging.basicConfig(
         level=logging.INFO,

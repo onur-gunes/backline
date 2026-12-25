@@ -17,6 +17,16 @@ def _env_int(name: str, default: int) -> int:
         return default
 
 
+def _env_origins(name: str) -> tuple[str, ...]:
+    raw = os.environ.get(name, "")
+    origins = []
+    for part in raw.split(","):
+        origin = part.strip().rstrip("/")
+        if origin and origin not in origins:
+            origins.append(origin)
+    return tuple(origins)
+
+
 @dataclass(frozen=True)
 class Settings:
     data_dir: Path
@@ -27,6 +37,7 @@ class Settings:
     max_upload_mb: int
     open_browser: bool = True
     batch_dir: Path | None = None
+    allowed_origins: tuple[str, ...] = ()
 
     @classmethod
     def load(cls) -> "Settings":
@@ -43,6 +54,7 @@ class Settings:
             max_upload_mb=_env_int("BACKLINE_MAX_UPLOAD_MB", 300),
             open_browser=os.environ.get("BACKLINE_NO_BROWSER") != "1",
             batch_dir=Path(raw_batch).expanduser() if raw_batch else None,
+            allowed_origins=_env_origins("BACKLINE_ALLOWED_ORIGINS"),
         )
 
     @property

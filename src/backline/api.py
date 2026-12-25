@@ -13,9 +13,11 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.background import BackgroundTask
 from starlette.concurrency import run_in_threadpool
+from starlette.middleware.cors import CORSMiddleware
 
 from . import __version__
 from . import mixer
+from . import songbook, stems as stems_module
 from .batch import CUSTOM_PRESET, PRESETS, BatchRunner, describe_mix
 from .config import Settings
 from .runner import JobRunner
@@ -90,6 +92,32 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             runner.shutdown()
 
     app = FastAPI(title="Backline", version=__version__, lifespan=lifespan)
+    allowed_origins = [
+        origin.strip().rstrip("/")
+        for origin in settings.allowed_origins
+        if origin.strip()
+    ]
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=allowed_origins,
+        # Songbook is usually served from any loopback port. Hosted or phone
+        # Songbook origins need an explicit entry in BACKLINE_ALLOWED_ORIGINS.
+        allow_origin_regex=(
+            r"https?://(?:localhost|127\.0\.0\.1|\[::1\])(?::\d+)?"
+        ),
+        allow_methods=["GET", "POST", "DELETE", "OPTIONS"],
+        allow_headers=["*"],
+        expose_headers=[
+            "Content-Length",
+            "Content-Range",
+            "Accept-Ranges",
+            "Content-Disposition",
+            "Content-Type",
+        ],
+        allow_credentials=False,
+        allow_private_network=True,
+        max_age=600,
+    )
 
     def store_of(request: Request) -> JobStore:
         return request.app.state.store
@@ -429,6 +457,22 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         )
 
     # -- audio ---------------------------------------------------------
+    @app.get("/api/jobs/{job_id}/stems")
+    def get_job_stems(job_id: str, request: Request) -> dict:
+        store = store_of(request)
+        job = _get_job(store, job_id)
+        if job.status != "ready":
+            raise HTTPException(status_code=409, detail="Job is not ready")
+        if not job.stems:
+            raise HTTPException(status_code=409, detail="Job has no stems")
+        return stems_module.build_job_manifest(job)
+
+    @app.get("/api/jobs/{job_id}/metadata")
+    def get_job_metadata(job_id: str, request: Request) -> dict:
+        store = store_of(request)
+        job = _get_job(store, job_id)
+        return songbook.build_job_metadata(job)
+
     @app.get("/api/jobs/{job_id}/audio/{stem_name}")
     def get_stem(job_id: str, stem_name: str, request: Request) -> FileResponse:
         store = store_of(request)

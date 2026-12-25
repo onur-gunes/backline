@@ -68,6 +68,11 @@ class Job(BaseModel):
     ephemeral: bool = False
 
 
+class UrlJobRequest(BaseModel):
+    url: str
+    model: str = ""
+
+
 class ExportRequest(BaseModel):
     gains: dict[str, float] = Field(default_factory=dict)
     muted: list[str] = Field(default_factory=list)

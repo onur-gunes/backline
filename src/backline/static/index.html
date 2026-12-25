@@ -51,6 +51,15 @@
             <p class="hint">mp3 · wav · flac · m4a · ogg</p>
           </div>
 
+          <form id="link-form" class="link-form">
+            <label class="field" for="link-input">Or add from a link</label>
+            <div class="link-row">
+              <input id="link-input" class="text-input" type="url" placeholder="https://…" autocomplete="off" aria-label="Audio link" />
+              <button id="btn-link" class="primary" type="submit">Add</button>
+            </div>
+            <p class="hint">Downloads the audio as MP3 with yt-dlp.</p>
+          </form>
+
           <label class="field" for="model-select">Separation model</label>
           <select id="model-select"></select>
           <p id="model-desc" class="model-desc"></p>

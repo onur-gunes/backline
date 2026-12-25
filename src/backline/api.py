@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import logging
 import mimetypes
+import shutil
 import uuid
 import zipfile
 from contextlib import asynccontextmanager
@@ -16,7 +17,7 @@ from starlette.concurrency import run_in_threadpool
 from starlette.middleware.cors import CORSMiddleware
 
 from . import __version__
-from . import mixer
+from . import download, mixer
 from . import songbook, stems as stems_module
 from .batch import CUSTOM_PRESET, PRESETS, BatchRunner, describe_mix
 from .config import HOSTED_SONGBOOK_ORIGINS, Settings
@@ -32,6 +33,7 @@ from .schemas import (
     Job,
     ModelInfo,
     PresetInfo,
+    UrlJobRequest,
     utcnow,
 )
 from .separator import (
@@ -248,6 +250,57 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         job = await save_upload(file, model, store_of(request))
         runner_of(request).submit(job.id)
         return job
+
+    @app.post("/api/jobs/url", response_model=Job, status_code=201)
+    async def create_job_from_url(payload: UrlJobRequest, request: Request) -> Job:
+        model = payload.model or settings.default_model
+        if model not in MODELS:
+            raise HTTPException(status_code=400, detail=f"Unknown model {model!r}")
+        try:
+            url = download.validate_url(payload.url)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+        store = store_of(request)
+        tmp_root = settings.data_dir / "tmp"
+        tmp_root.mkdir(parents=True, exist_ok=True)
+        work_dir = tmp_root / f"url-{uuid.uuid4().hex}"
+        try:
+            try:
+                downloaded = await run_in_threadpool(
+                    download.download_audio, url, work_dir
+                )
+            except download.DownloadError as exc:
+                raise HTTPException(status_code=502, detail=str(exc)) from exc
+
+            limit = settings.max_upload_mb * 1024 * 1024
+            if downloaded.stat().st_size > limit:
+                raise HTTPException(
+                    status_code=413,
+                    detail=f"File is larger than {settings.max_upload_mb} MB",
+                )
+
+            title = downloaded.stem.strip() or "Untitled"
+            job = store.create(
+                title=title, model=model, suffix=downloaded.suffix.lower()
+            )
+            try:
+                shutil.move(str(downloaded), store.source_path(job))
+                duration, sample_rate = await run_in_threadpool(
+                    mixer.probe_audio, store.source_path(job)
+                )
+            except BaseException:
+                store.delete(job.id)
+                raise
+
+            job.duration = duration
+            job.sample_rate = sample_rate
+            job.stage = "Queued"
+            store.save(job)
+            runner_of(request).submit(job.id)
+            return job
+        finally:
+            shutil.rmtree(work_dir, ignore_errors=True)
 
     @app.post("/api/jobs/{job_id}/retry", response_model=Job)
     def retry_job(job_id: str, request: Request) -> Job:

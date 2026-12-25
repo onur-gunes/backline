@@ -151,7 +151,10 @@ app will only reach the server while the reverse tunnel is active.
 
 ## How it works
 
-1. You upload a song (mp3, wav, flac, m4a, ogg…).
+1. You add a song — drop an audio file (mp3, wav, flac, m4a, ogg…) or
+   paste a link and Backline downloads it as MP3 with
+   [yt-dlp](https://github.com/yt-dlp/yt-dlp) (`yt-dlp --extract-audio
+   --audio-format mp3 -o "%(title)s.%(ext)s"`).
 2. A background worker runs [Demucs](https://github.com/adefossez/demucs)
    to produce one WAV per stem.
 3. The UI plays all stems in sync; mute/solo/volume change the mix live.
@@ -161,6 +164,16 @@ app will only reach the server while the reverse tunnel is active.
    It records the exact duration and the vocal entry/exit found in the vocals
    stem, so a muted-vocal backing track can still tell Songbook when to start
    scrolling and how long to take. See [Songbook metadata](#songbook-metadata).
+
+### Adding from a link
+
+Paste a YouTube (or other yt-dlp-supported) URL into **Or add from a link**
+in the **Add a song** panel and press **Add**. The server calls `yt-dlp` from
+`PATH` with `--extract-audio --audio-format mp3 -o "%(title)s.%(ext)s"`,
+takes the downloaded title as the song name, probes its duration, and queues
+it for separation like any uploaded file. Converting to MP3 also needs
+`ffmpeg` on `PATH`, as usual for yt-dlp. The API endpoint is
+`POST /api/jobs/url` with JSON `{"url": "…", "model": "…"}`.
 
 ## Songbook metadata
 

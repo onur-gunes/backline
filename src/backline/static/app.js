@@ -21,6 +21,9 @@ const el = {
   modelDesc: $("#model-desc"),
   dropzone: $("#dropzone"),
   fileInput: $("#file-input"),
+  linkForm: $("#link-form"),
+  linkInput: $("#link-input"),
+  btnLink: $("#btn-link"),
   uploadStatus: $("#upload-status"),
   uploadBar: $("#upload-bar"),
   uploadLabel: $("#upload-label"),
@@ -1026,6 +1029,39 @@ function renderBatch(batch) {
 /* Upload                                                              */
 /* ------------------------------------------------------------------ */
 
+async function addFromLink(event) {
+  event.preventDefault();
+  const url = el.linkInput.value.trim();
+  if (!url) {
+    el.linkInput.focus();
+    return;
+  }
+  el.btnLink.disabled = true;
+  el.linkInput.disabled = true;
+  el.uploadStatus.classList.remove("hidden");
+  el.uploadStatus.querySelector(".progress").classList.add("indeterminate");
+  el.uploadLabel.textContent = "Downloading audio from link…";
+  try {
+    const job = await api("/api/jobs/url", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ url, model: el.modelSelect.value }),
+    });
+    el.linkInput.value = "";
+    el.uploadLabel.textContent = "Queued";
+    await refreshLibrary();
+    selectJob(job.id);
+  } catch (err) {
+    toast(err.message, true);
+  } finally {
+    el.uploadStatus.querySelector(".progress").classList.remove("indeterminate");
+    el.uploadBar.style.width = "0%";
+    el.uploadStatus.classList.add("hidden");
+    el.btnLink.disabled = false;
+    el.linkInput.disabled = false;
+  }
+}
+
 function uploadFile(file) {
   if (!file) return;
   const form = new FormData();
@@ -1033,6 +1069,7 @@ function uploadFile(file) {
   form.append("model", el.modelSelect.value);
 
   el.uploadStatus.classList.remove("hidden");
+  el.uploadStatus.querySelector(".progress").classList.remove("indeterminate");
   el.uploadBar.style.width = "0%";
   el.uploadLabel.textContent = `Uploading ${file.name}…`;
 
@@ -1184,6 +1221,7 @@ function bindEvents() {
     if (el.fileInput.files[0]) uploadFile(el.fileInput.files[0]);
     el.fileInput.value = "";
   });
+  el.linkForm.addEventListener("submit", addFromLink);
 
   for (const type of ["dragenter", "dragover"]) {
     el.dropzone.addEventListener(type, (event) => {

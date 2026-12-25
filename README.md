@@ -142,13 +142,23 @@ so Songbook can import a multi-stem backing track with per-stem levels, mute
 and solo. Enable **Also export stems for Songbook** in the export panel (or
 **Include stems for Songbook** in the batch options), and Backline writes:
 
-1. One WAV per stem next to the mix (for example `vocals.wav`, `drums.wav`…)
-2. A `backline.stems.json` manifest describing the bundle
+1. One WAV per stem next to the mix
+2. A `stems` manifest describing the bundle
 
-In single-song exports, every filename starts with the export id (for example
-`backing-20261224-201335-a1b2c3-vocals.wav`), so several stem exports of the
-same song do not overwrite each other. In batch mode the names stay plain
-because each song has its own folder.
+In single-song exports every file goes into a folder named after the song, and
+each file carries that name too, so the folder can go straight into Songbook.
+Everything below sits in `exports/Harbour Lights/`:
+
+| File | Contents |
+| --- | --- |
+| `Harbour Lights - backing (Remove vocals).wav` | the rendered mix |
+| `Harbour Lights - songbook (Remove vocals).json` | the metadata sidecar |
+| `Harbour Lights - stems - vocals.wav` (one per stem) | the stem audio |
+| `Harbour Lights - stems.json` | the manifest |
+
+A second export of the same song and mix gets ` (2)` before the extension, so
+no export overwrites an earlier one. In batch mode each song has its own folder
+and the stem names stay plain (`vocals.wav`, `drums.wav`…).
 
 The manifest sits beside the `backline.songbook` sidecar and references it so
 Songbook still has duration, `vocalStart` and `vocalEnd`:
@@ -160,10 +170,10 @@ Songbook still has duration, `vocalStart` and `vocalEnd`:
   "title": "Harbour Lights",
   "metadata": "Harbour Lights - songbook (Remove vocals).json",
   "stems": [
-    { "id": "vocals", "label": "Vocals", "role": "vocals", "audio": "vocals.wav", "gain": 1.0 },
-    { "id": "drums", "label": "Drums", "role": "drums", "audio": "drums.wav", "gain": 0.8 },
-    { "id": "bass", "label": "Bass", "role": "bass", "audio": "bass.wav", "gain": 0.7 },
-    { "id": "other", "label": "Other", "role": "other", "audio": "other.wav", "gain": 0.6, "muted": true }
+    { "id": "vocals", "label": "Vocals", "role": "vocals", "audio": "Harbour Lights - stems - vocals.wav", "gain": 1.0 },
+    { "id": "drums", "label": "Drums", "role": "drums", "audio": "Harbour Lights - stems - drums.wav", "gain": 0.8 },
+    { "id": "bass", "label": "Bass", "role": "bass", "audio": "Harbour Lights - stems - bass.wav", "gain": 0.7 },
+    { "id": "other", "label": "Other", "role": "other", "audio": "Harbour Lights - stems - other.wav", "gain": 0.6, "muted": true }
   ]
 }
 ```
@@ -184,7 +194,8 @@ exported as the muted set of every other stem.
 
 In batch mode, each song's folder gets its own `backline.stems.json` plus per-
 stem WAVs, and **Download all (.zip)** includes them alongside the audio and
-metadata.
+metadata. The manifest and sidecar names match the files on disk, so nothing
+has to be renamed before Songbook reads them.
 
 The existing single-mix export and `backline.songbook` metadata format remain
 unchanged and continue to work with Songbook's current Backline plugin.

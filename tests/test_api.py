@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from urllib.parse import unquote
+
 import numpy as np
 import pytest
 import soundfile as sf
@@ -133,6 +135,9 @@ def test_export_with_stems_writes_manifest_and_wavs(client, tmp_path):
     export = response.json()
     assert export["stems_file"] is not None
     assert export["stems_filename"] == "Harbour Lights - stems.json"
+    # The files on disk carry the song name, not an internal stamp.
+    assert export["filename"] == "Harbour Lights - backing (Remove vocals).wav"
+    assert export["metadata_filename"] == "Harbour Lights - songbook (Remove vocals).json"
 
     # Manifest downloadable.
     manifest = client.get(
@@ -145,8 +150,8 @@ def test_export_with_stems_writes_manifest_and_wavs(client, tmp_path):
     assert body["title"] == "Harbour Lights"
     assert body["metadata"] == export["metadata_filename"]
     assert {s["audio"] for s in body["stems"]} == {
-        f"{export['id']}-vocals.wav",
-        f"{export['id']}-drums.wav",
+        "Harbour Lights - stems - vocals.wav",
+        "Harbour Lights - stems - drums.wav",
     }
     assert body["stems"][0]["gain"] == 1.0
     assert body["stems"][0]["muted"] is True
@@ -159,13 +164,19 @@ def test_export_with_stems_writes_manifest_and_wavs(client, tmp_path):
         )
         assert audio.status_code == 200
         assert audio.headers["content-type"].startswith("audio/")
-        assert audio.headers["content-disposition"].split("filename=")[-1].strip('"') == stem["audio"]
+        # Names carry the song title, so Starlette sends an RFC 5987 filename*.
+        disposition = audio.headers["content-disposition"]
+        assert unquote(disposition.split("filename*=utf-8''")[-1]) == stem["audio"]
 
-    # The files exist next to the export.
-    export_dir = store.job_dir(job.id) / "exports"
-    assert (export_dir / export["stems_file"].removeprefix("exports/")).is_file()
-    for name in {f"{export['id']}-vocals.wav", f"{export['id']}-drums.wav"}:
+    # The files exist in a folder named after the song.
+    job_dir = store.job_dir(job.id)
+    export_dir = job_dir / "exports" / "Harbour Lights"
+    assert export["file"] == "exports/Harbour Lights/Harbour Lights - backing (Remove vocals).wav"
+    assert (job_dir / export["stems_file"]).is_file()
+    for name in {"Harbour Lights - stems - vocals.wav", "Harbour Lights - stems - drums.wav"}:
         assert (export_dir / name).is_file()
+    # Nothing is left loose in the exports folder itself.
+    assert [p.name for p in (job_dir / "exports").iterdir()] == ["Harbour Lights"]
 
 
 def _ready_stem_job(client, title: str = "Harbour Lights") -> str:
@@ -222,6 +233,34 @@ def test_two_stem_exports_do_not_share_files(client):
                 f"/api/jobs/{job_id}/exports/{export['id']}/stems/{stem['id']}"
             )
             assert audio.status_code == 200
+
+def test_repeated_export_gets_a_numbered_name(client):
+    job_id = _ready_stem_job(client)
+    payload = {"muted": ["vocals"], "format": "wav", "stems": True}
+    first = client.post(f"/api/jobs/{job_id}/exports", json=payload).json()
+    second = client.post(f"/api/jobs/{job_id}/exports", json=payload).json()
+
+    assert first["file"] == (
+        "exports/Harbour Lights/Harbour Lights - backing (Remove vocals).wav"
+    )
+    assert second["file"] == (
+        "exports/Harbour Lights/Harbour Lights - backing (Remove vocals) (2).wav"
+    )
+    assert first["filename"] == "Harbour Lights - backing (Remove vocals).wav"
+    assert second["filename"] == "Harbour Lights - backing (Remove vocals) (2).wav"
+    assert second["metadata_filename"] == (
+        "Harbour Lights - songbook (Remove vocals) (2).json"
+    )
+    assert second["stems_filename"] == "Harbour Lights - stems (2).json"
+
+    # The first export's manifest still points at its own sidecar.
+    body = client.get(f"/api/jobs/{job_id}/exports/{first['id']}/stems").json()
+    assert body["metadata"] == first["metadata_filename"]
+    assert {s["audio"] for s in body["stems"]} == {
+        "Harbour Lights - stems - vocals.wav",
+        "Harbour Lights - stems - drums.wav",
+    }
+
 
 def test_app_shell_is_a_pwa(client):
     page = client.get("/")

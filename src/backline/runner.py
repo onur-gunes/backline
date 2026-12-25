@@ -3,7 +3,6 @@ from __future__ import annotations
 import logging
 import threading
 import traceback
-import uuid
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -19,6 +18,34 @@ from .separator import (
 from .store import JobNotFound, JobStore
 
 logger = logging.getLogger(__name__)
+
+
+def export_names(
+    exports_dir: Path, title: str, label: str, fmt: str
+) -> tuple[Path, Path, Path, str]:
+    """Pick the on-disk names for one export, all built from the song title.
+
+    The files go into a folder named after the song, and the names match what
+    the downloads are called, so the folder can go straight into Songbook. A
+    second export of the same song and mix gets a `` (2)`` tag instead of
+    overwriting the first one.
+
+    Returns ``(audio, metadata, stems_manifest, tag)``.
+    """
+    folder = exports_dir / mixer.folder_name(title)
+    audio_base = mixer.safe_filename(title, f"backing ({label})")
+    metadata_base = mixer.safe_filename(title, f"songbook ({label})")
+    stems_base = mixer.safe_filename(title, "stems")
+    index = 1
+    while True:
+        tag = "" if index == 1 else f" ({index})"
+        audio = folder / f"{audio_base}{tag}.{fmt}"
+        metadata = folder / f"{metadata_base}{tag}.json"
+        manifest = folder / f"{stems_base}{tag}.json"
+        if not any(path.exists() for path in (audio, metadata, manifest)):
+            folder.mkdir(parents=True, exist_ok=True)
+            return audio, metadata, manifest, tag
+        index += 1
 
 
 class JobRunner:
@@ -207,29 +234,31 @@ class JobRunner:
         fmt: str,
         normalize: bool,
         export_stems: bool = False,
+        label: str = "Custom mix",
     ) -> tuple[Path, Path, Path | None]:
         stem_paths = {
             stem.name: self.store.job_dir(job.id) / stem.file for stem in job.stems
         }
         if not stem_paths:
             raise ValueError("Job has no stems to export")
-        stamp = utcnow().strftime("%Y%m%d-%H%M%S")
-        unique = uuid.uuid4().hex[:6]
-        target = self.store.exports_dir(job.id) / f"backing-{stamp}-{unique}.{fmt}"
+        exports_dir = self.store.exports_dir(job.id)
+        audio_target, metadata_target, manifest_target, tag = export_names(
+            exports_dir, job.title, label, fmt
+        )
         audio = mixer.render_mix(
             stem_paths,
-            target,
+            audio_target,
             gains=gains,
             muted=muted,
             fmt=fmt,
             normalize=normalize,
         )
         self._ensure_vocal_span(job)
-        metadata = songbook.write_metadata(audio.with_suffix(".json"), job, audio)
+        metadata = songbook.write_metadata(metadata_target, job, audio)
         manifest: Path | None = None
         if export_stems:
             manifest, _ = stems.export_stem_bundle(
-                self.store.exports_dir(job.id),
+                audio_target.parent,
                 job,
                 stem_paths,
                 gains,
@@ -237,6 +266,7 @@ class JobRunner:
                 metadata_filename=metadata.name,
                 # Keep this export's stem files apart from earlier exports'
                 # bundles, which live in the same exports folder.
-                prefix=f"{target.stem}-",
+                prefix=f"{manifest_target.stem} - ",
+                manifest_name=manifest_target.name,
             )
         return audio, metadata, manifest

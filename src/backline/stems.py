@@ -72,6 +72,7 @@ def export_stem_bundle(
     muted: list[str],
     metadata_filename: str | None = None,
     prefix: str = "",
+    manifest_name: str | None = None,
 ) -> tuple[Path, list[Path]]:
     """Copy each separated stem as WAV next to a backline.stems manifest.
 
@@ -79,7 +80,8 @@ def export_stem_bundle(
     audio files. ``stem_paths`` maps each stem name to its separated file on
     disk (typically ``job_dir / stem.file``). ``prefix`` goes in front of every
     written filename, so several bundles can share one folder without
-    overwriting each other.
+    overwriting each other. ``manifest_name`` sets the manifest's own filename;
+    it defaults to ``{prefix}backline.stems.json``.
 
     Returns ``(manifest_path, [stem_wav_paths])``.
     """
@@ -100,6 +102,6 @@ def export_stem_bundle(
     if not written:
         raise ValueError("Job has no stem audio to export")
     manifest = build_manifest(job, available, gains, muted, metadata_filename, prefix)
-    manifest_path = output_dir / f"{prefix}backline.stems.json"
+    manifest_path = output_dir / (manifest_name or f"{prefix}backline.stems.json")
     write_manifest(manifest_path, manifest)
     return manifest_path, written

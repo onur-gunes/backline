@@ -475,50 +475,38 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
         try:
             path, metadata_path, manifest_path = runner_of(request).prepare_export(
-                job, gains, muted, payload.format, payload.normalize, payload.stems
+                job,
+                gains,
+                muted,
+                payload.format,
+                payload.normalize,
+                payload.stems,
+                label,
             )
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
         except RuntimeError as exc:
             raise HTTPException(status_code=500, detail=str(exc)) from exc
 
+        # The files on disk already carry the song name and sit in a per-song
+        # folder, so the download names, the sidecar's "audio" value and the
+        # manifest's "metadata" value all match what that folder contains.
+        job_dir = store.job_dir(job_id)
         export = ExportInfo(
             id=path.stem,
-            file=f"exports/{path.name}",
-            filename=f"{mixer.safe_filename(job.title, f'backing ({label})')}.{payload.format}",
+            file=path.relative_to(job_dir).as_posix(),
+            filename=path.name,
             format=payload.format,
             created_at=utcnow(),
             size_bytes=path.stat().st_size,
             muted=muted,
             gains={name: round(gain, 3) for name, gain in gains.items()},
-            metadata_file=f"exports/{metadata_path.name}",
-            metadata_filename=f"{mixer.safe_filename(job.title, f'songbook ({label})')}.json",
+            metadata_file=metadata_path.relative_to(job_dir).as_posix(),
+            metadata_filename=metadata_path.name,
         )
         if manifest_path is not None:
-            export.stems_file = f"exports/{manifest_path.name}"
-            export.stems_filename = f"{mixer.safe_filename(job.title, 'stems')}.json"
-            # Songbook downloads the manifest and the sidecar together, so point
-            # the manifest at the name the sidecar will have there.
-            try:
-                manifest_data = json.loads(manifest_path.read_text(encoding="utf-8"))
-            except (OSError, ValueError):
-                pass
-            else:
-                manifest_data["metadata"] = export.metadata_filename
-                manifest_path.write_text(
-                    json.dumps(manifest_data, indent=2) + "\n", encoding="utf-8"
-                )
-        # The sidecar travels with the downloadable audio, so point it at the
-        # name Songbook will see rather than the internal render filename.
-        try:
-            metadata_data = json.loads(metadata_path.read_text(encoding="utf-8"))
-        except (OSError, ValueError):
-            pass
-        else:
-            metadata_data["audio"] = export.filename
-            metadata_path.write_text(
-                json.dumps(metadata_data, indent=2) + "\n", encoding="utf-8"
-            )
+            export.stems_file = manifest_path.relative_to(job_dir).as_posix()
+            export.stems_filename = manifest_path.name
         job = store.get(job_id)
         job.exports.insert(0, export)
         store.save(job)

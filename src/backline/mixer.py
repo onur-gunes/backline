@@ -204,3 +204,8 @@ def safe_filename(title: str, suffix: str = "backing") -> str:
     keep = [c if c.isalnum() or c in " -_()&'" else " " for c in title]
     cleaned = " ".join("".join(keep).split()).strip(" .")
     return f"{cleaned or 'Track'} - {suffix}"
+
+
+def folder_name(title: str) -> str:
+    """The song title as a folder name, without the export suffix."""
+    return safe_filename(title).removesuffix(" - backing")

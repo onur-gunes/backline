@@ -121,7 +121,7 @@ def _unique_dir(directory: Path, base: str) -> Path:
 
 def _folder_name(title: str) -> str:
     """The song title as a folder name, without the export suffix."""
-    return mixer.safe_filename(title).removesuffix(" - backing")
+    return mixer.folder_name(title)
 
 
 class BatchRunner:

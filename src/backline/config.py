@@ -6,6 +6,16 @@ from pathlib import Path
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 
+# First-party Songbook deployments on Cloudflare Pages (from Songbook's
+# environments.json). Allowing them by default lets the hosted dev/prod app
+# use a running local Backline without extra flags.
+HOSTED_SONGBOOK_ORIGINS = (
+    "https://dev.krakow-ukulele.pages.dev",
+    "https://krakow-ukulele.pages.dev",
+    "https://app-songbook.pages.dev",
+    "https://songbook-3m7.pages.dev",
+)
+
 
 def _env_int(name: str, default: int) -> int:
     raw = os.environ.get(name)

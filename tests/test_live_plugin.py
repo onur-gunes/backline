@@ -55,6 +55,26 @@ def test_cors_allows_loopback_songbook_origins_on_any_port(client):
         assert response.headers["access-control-allow-origin"] == origin
 
 
+def test_cors_allows_first_party_hosted_songbook_origins(client):
+    for origin in (
+        "https://dev.krakow-ukulele.pages.dev",
+        "https://krakow-ukulele.pages.dev",
+        "https://app-songbook.pages.dev",
+        "https://songbook-3m7.pages.dev",
+    ):
+        response = client.options(
+            "/api/health",
+            headers={
+                "Origin": origin,
+                "Access-Control-Request-Method": "GET",
+                "Access-Control-Request-Private-Network": "true",
+            },
+        )
+        assert response.status_code == 200
+        assert response.headers["access-control-allow-origin"] == origin
+        assert response.headers["access-control-allow-private-network"] == "true"
+
+
 def test_cors_rejects_unconfigured_origins(client):
     response = client.get(
         "/api/health", headers={"Origin": "https://songbook.example"}

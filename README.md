@@ -237,7 +237,10 @@ In the live manifest, each stem's `audio` path is relative to
 
 Songbook origins are allowed by default on any loopback port
 (`http://localhost:*`, `http://127.0.0.1:*`, `https://localhost:*`,
-`https://127.0.0.1:*`). Add hosted or phone origins with
+`https://127.0.0.1:*`) and on the first-party hosted Songbook deployments
+(`https://dev.krakow-ukulele.pages.dev`,
+`https://krakow-ukulele.pages.dev`, `https://app-songbook.pages.dev` and
+`https://songbook-3m7.pages.dev`). Add other hosted or phone origins with
 `BACKLINE_ALLOWED_ORIGINS` (comma-separated) or repeatable `--allow-origin`:
 
 ```bash
@@ -312,7 +315,7 @@ Environment variables:
 | `BACKLINE_MODEL` | `htdemucs_6s` | Default model for new jobs |
 | `BACKLINE_SSL_CERTFILE` | — | TLS certificate (PEM); enables HTTPS |
 | `BACKLINE_SSL_KEYFILE` | — | TLS private key (PEM); enables HTTPS |
-| `BACKLINE_ALLOWED_ORIGINS` | — | Comma-separated extra Songbook origins allowed by CORS |
+| `BACKLINE_ALLOWED_ORIGINS` | — | Comma-separated extra Songbook origins allowed by CORS (in addition to loopback and first-party hosted origins) |
 
 ## Development
 

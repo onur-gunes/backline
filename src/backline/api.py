@@ -19,7 +19,7 @@ from . import __version__
 from . import mixer
 from . import songbook, stems as stems_module
 from .batch import CUSTOM_PRESET, PRESETS, BatchRunner, describe_mix
-from .config import Settings
+from .config import HOSTED_SONGBOOK_ORIGINS, Settings
 from .runner import JobRunner
 from .schemas import (
     Batch,
@@ -92,16 +92,17 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             runner.shutdown()
 
     app = FastAPI(title="Backline", version=__version__, lifespan=lifespan)
-    allowed_origins = [
-        origin.strip().rstrip("/")
-        for origin in settings.allowed_origins
-        if origin.strip()
-    ]
+    allowed_origins = list(HOSTED_SONGBOOK_ORIGINS)
+    for origin in settings.allowed_origins:
+        normalized = origin.strip().rstrip("/")
+        if normalized and normalized not in allowed_origins:
+            allowed_origins.append(normalized)
     app.add_middleware(
         CORSMiddleware,
         allow_origins=allowed_origins,
-        # Songbook is usually served from any loopback port. Hosted or phone
-        # Songbook origins need an explicit entry in BACKLINE_ALLOWED_ORIGINS.
+        # Songbook is also commonly served from any loopback port. Other
+        # hosted or phone origins need an explicit entry in
+        # BACKLINE_ALLOWED_ORIGINS or --allow-origin.
         allow_origin_regex=(
             r"https?://(?:localhost|127\.0\.0\.1|\[::1\])(?::\d+)?"
         ),

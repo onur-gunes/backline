@@ -26,6 +26,77 @@ First run downloads the Demucs model weights (a few hundred MB) to the
 usual torch cache. Separation is CPU/MPS-bound: a 4-minute song takes
 roughly 1–3 minutes on an M-series Mac.
 
+### Windows
+
+Backline runs on Windows 10/11 from PowerShell. There is no GPU backend
+for Apple Silicon (MPS) here: separation uses the CPU, or an NVIDIA GPU if
+you install a CUDA build of PyTorch.
+
+1. Install **Python 3.11–3.13** (3.14 is not supported yet):
+
+   ```powershell
+   winget install --id Python.Python.3.12 -e
+   ```
+
+   Or use the installer from <https://www.python.org/downloads/windows/> and
+   tick **Add python.exe to PATH**.
+
+2. Install **uv**:
+
+   ```powershell
+   powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"
+   ```
+
+   Open a new PowerShell window afterwards so `uv` is on `PATH`.
+
+3. Install **ffmpeg** (needed for MP3 export and link downloads):
+
+   ```powershell
+   winget install --id Gyan.FFmpeg -e
+   ```
+
+   `yt-dlp` is only needed for **Or add from a link**:
+
+   ```powershell
+   winget install --id yt-dlp.yt-dlp -e
+   ```
+
+   Open a new terminal and check with `ffmpeg -version` (and
+   `yt-dlp --version` if installed).
+
+4. From PowerShell, go to your checkout and start Backline:
+
+   ```powershell
+   cd $HOME\Projects\backline
+   uv sync
+   uv run backline
+   ```
+
+   It opens <http://127.0.0.1:8765>. If Windows Firewall asks about Python,
+   allowing private networks is only needed when you use `--lan` to reach
+   Backline from a phone.
+
+5. Optional: use an NVIDIA GPU. The default install pulls the CPU build of
+   PyTorch. To use CUDA, install the wheel recommended by the
+   [PyTorch install selector](https://pytorch.org/get-started/locally/) for
+   your driver, then set the device:
+
+   ```powershell
+   uv pip install torch --index-url https://download.pytorch.org/whl/cu124
+   $env:BACKLINE_DEVICE = "cuda"
+   uv run backline
+   ```
+
+   On CPU, separation still works but is slower than the M-series timings
+   above; the 4-stem `htdemucs` model is the fastest option.
+
+Environment variables such as `BACKLINE_DEVICE` are set for the current
+PowerShell session with `$env:NAME = "value"`, or persistently through
+**System Properties → Environment Variables**. The certificate commands in
+**Use it on your phone** are macOS-specific; on Windows, install mkcert with
+`winget install --id FiloSottile.mkcert -e`, find the LAN IP with `ipconfig`,
+and generate the certificate with the same `mkcert` command.
+
 ## Use it on your phone (PWA)
 
 Backline is an installable PWA. Browsers only allow installation from a
